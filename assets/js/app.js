@@ -1,7 +1,5 @@
-function App(csrfToken, sessionMaxAgeInSeconds) {
-  var session
+function App(csrfToken) {
   var tabToken
-  var lastActivityAt
 
   this.initialize = function() {
     document.addEventListener("submit", function(event) {
@@ -38,7 +36,6 @@ function App(csrfToken, sessionMaxAgeInSeconds) {
     })
 
     window.addEventListener("popstate", function() {
-      if (session) return location.replace("/")
       if (!tabToken) return
       if (!accountPage(location.pathname)) return location.replace("/")
       showPage(location.href)
@@ -67,15 +64,7 @@ function App(csrfToken, sessionMaxAgeInSeconds) {
   }
 
   function login(form) {
-    session = new Session(document.getElementById("user").value, document.getElementById("password").value)
-    return request(form.action, "POST", undefined, undefined, newTabToken())
-  }
-
-  function encodeCredentials(user, password) {
-    var bytes = new TextEncoder().encode(user + ":" + password)
-    var binary = ""
-    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
-    return btoa(binary)
+    return request(form.action, "POST", new URLSearchParams(new FormData(form)), undefined, newTabToken())
   }
 
   function accountPage(path) {
@@ -84,7 +73,6 @@ function App(csrfToken, sessionMaxAgeInSeconds) {
 
   function send(path, method, body, pendingToken) {
     var headers = {"X-Csrf-Token": csrfToken}
-    if (session) headers["X-Credentials"] = encodeCredentials(session.user, session.password)
     if (pendingToken || tabToken) headers["X-Tab-Token"] = pendingToken || tabToken
     var options = {method: method, body: body, headers: headers, credentials: "same-origin", cache: "no-store"}
     return fetch(path, options).then(function(response) {
@@ -153,7 +141,6 @@ function App(csrfToken, sessionMaxAgeInSeconds) {
       if (response.status === 204) {
         if (action === "/login" && pendingToken) {
           tabToken = pendingToken
-          session = null
           history.pushState(null, "", "/vaults")
           return showPage("/vaults")
         }
@@ -161,8 +148,7 @@ function App(csrfToken, sessionMaxAgeInSeconds) {
         return
       }
       if (tabToken && response.status === 401) return location.replace("/")
-      if (response.redirected && !session && !tabToken) return location.assign(response.url)
-      if (response.status === 401) session = null
+      if (response.redirected && !tabToken) return location.assign(response.url)
       if (action === "/settings/password" && response.status === 400) {
         return response.text().then(function(message) { throw message })
       }
@@ -175,15 +161,8 @@ function App(csrfToken, sessionMaxAgeInSeconds) {
         } else {
           var target = container ? document.querySelector(container) : document.body
           if (target) target.innerHTML = html
-          if (action === "/login" && session) {
-            history.pushState(null, "", "/")
-            document.title = session.user + " — Secrets"
-            lastActivityAt = Date.now()
-            logoutAfterSessionExpiration()
-          }
           focusFirstField()
         }
-        lastActivityAt = Date.now()
       })
     }).catch(function(error) {
       alert(error)
@@ -194,11 +173,5 @@ function App(csrfToken, sessionMaxAgeInSeconds) {
   function focusFirstField() {
     var first = Array.from(document.querySelectorAll("input[autofocus]")).find(function(input) { return input.offsetParent })
     if (first) first.focus()
-  }
-
-  function logoutAfterSessionExpiration() {
-    setInterval(function() {
-      if (Date.now() - lastActivityAt > sessionMaxAgeInSeconds * 1000) location.replace("/")
-    }, 5000)
   }
 }

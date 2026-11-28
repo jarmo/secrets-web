@@ -1,11 +1,14 @@
 package router
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jarmo/secrets/user"
 )
 
 func TestUserLoginAndSessions(t *testing.T) {
@@ -26,8 +29,8 @@ func TestUserLoginAndSessions(t *testing.T) {
 	if result := send("POST", "/login", url.Values{"username": {"bob"}, "password": {"vault-password"}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusUnauthorized {
 		t.Fatalf("User login fell back to colliding vault: %d", result.Code)
 	}
-	if result := send("POST", "/login", url.Values{"username": {"production"}, "password": {"vault-owner-password"}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusSeeOther {
-		t.Fatalf("Legacy vault login stopped working: %d", result.Code)
+	if result := send("POST", "/login", url.Values{"username": {"production"}, "password": {"vault-owner-password"}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusUnauthorized {
+		t.Fatalf("Legacy vault login was accepted: %d", result.Code)
 	}
 	if result := send("GET", "/vaults", "", csrfCookie, ""); result.Code != http.StatusSeeOther {
 		t.Fatalf("Unauthenticated vault listing: %d", result.Code)
@@ -93,5 +96,50 @@ func TestLoginPageRedirect(t *testing.T) {
 	}
 	if result := fixture.send("GET", "/session/status", "", cookie, ""); result.Code != http.StatusNoContent {
 		t.Fatalf("GET /login invalidated the existing session: %d", result.Code)
+	}
+}
+
+func TestLoginAcceptsOnlyBoundedFormCredentials(t *testing.T) {
+	fixture := newUserWebTestFixture(t)
+	csrfCookie, csrfToken := fixture.csrf()
+	password := strings.Repeat("ä", 500) + ":+ &=% password"
+	if err := user.Register(fixture.usersDirectory, "special", []byte(password)); err != nil {
+		t.Fatal(err)
+	}
+	credentials := url.Values{"username": {"special"}, "password": {password}}.Encode()
+	for _, tc := range []struct {
+		name, target, body, contentType, header string
+	}{
+		{"header only", "/login", "", "", base64.StdEncoding.EncodeToString([]byte("special:" + password))},
+		{"query only", "/login?" + credentials, "", "", ""},
+		{"missing password", "/login", "username=special", "application/x-www-form-urlencoded", ""},
+		{"empty username", "/login", "username=&password=some-password", "application/x-www-form-urlencoded", ""},
+		{"duplicate username", "/login", credentials + "&username=special", "application/x-www-form-urlencoded", ""},
+		{"duplicate password", "/login", credentials + "&password=other", "application/x-www-form-urlencoded", ""},
+		{"malformed form", "/login", "username=special&password=%ZZ", "application/x-www-form-urlencoded", ""},
+		{"oversized body", "/login", credentials + "&padding=" + strings.Repeat("x", 4096), "application/x-www-form-urlencoded", ""},
+		{"oversized password", "/login", "username=special&password=" + strings.Repeat("x", 1025), "application/x-www-form-urlencoded", ""},
+		{"wrong content type", "/login", credentials, "text/plain", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("POST", tc.target, strings.NewReader(tc.body))
+			req.Header.Set("Cookie", csrfCookie)
+			req.Header.Set("X-Csrf-Token", csrfToken)
+			req.Header.Set("X-Tab-Token", fixture.tabToken)
+			req.Header.Set("Content-Type", tc.contentType)
+			req.Header.Set("X-Credentials", tc.header)
+			if tc.name == "oversized body" {
+				req.ContentLength = -1
+			}
+			res := httptest.NewRecorder()
+			fixture.router.ServeHTTP(res, req)
+			if res.Code != http.StatusUnauthorized {
+				t.Fatalf("Invalid credentials accepted: %d", res.Code)
+			}
+		})
+	}
+	res := fixture.send("POST", "/login", credentials, csrfCookie, csrfToken)
+	if res.Code != http.StatusNoContent {
+		t.Fatalf("Valid form credentials rejected: %d", res.Code)
 	}
 }

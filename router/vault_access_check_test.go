@@ -51,3 +51,53 @@ func TestVaultListingAndStatusDoNotDecryptSecretContents(t *testing.T) {
 		t.Fatalf("Opening a vault must still authenticate its contents: %d", opened.Code)
 	}
 }
+
+func TestLegacyVaultsAreNotAccessibleThroughWeb(t *testing.T) {
+	fixture := newUserWebTestFixture(t)
+	csrfCookie, csrfToken := fixture.csrf()
+	cookie := fixture.login(csrfCookie, csrfToken)
+	data, err := os.ReadFile(fixture.productionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vault struct {
+		Version     int
+		Data, Nonce string
+		Users       []struct {
+			Name       string
+			VaultKey   string
+			PublicKey  string
+			PrivateKey crypto.Encrypted
+		}
+	}
+	if err := json.Unmarshal(data, &vault); err != nil {
+		t.Fatal(err)
+	}
+	vault.Users[0].PublicKey = fixture.bob.Identity.PublicKey
+	vault.Users[0].PrivateKey = fixture.bob.Identity.PrivateKey
+	mixed, err := json.Marshal(vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fixture.productionPath, mixed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fixture.developmentPath, []byte(`{"Data":"old","Nonce":"old","Salt":"old"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	listing := fixture.send("GET", "/vaults", "", cookie, "")
+	if listing.Code != http.StatusOK || !strings.Contains(listing.Body.String(), "No vaults available yet") {
+		t.Fatalf("Legacy vaults appeared in navigation: %d", listing.Code)
+	}
+	for _, alias := range []string{"production", "development"} {
+		if status := fixture.send("GET", "/session/status?vault="+alias, "", cookie, ""); status.Code != http.StatusForbidden {
+			t.Fatalf("Legacy vault status %s: %d", alias, status.Code)
+		}
+		if page := fixture.send("GET", "/vaults/"+alias, "", cookie, ""); page.Code != http.StatusNotFound {
+			t.Fatalf("Legacy vault opened %s: %d", alias, page.Code)
+		}
+		if write := fixture.send("POST", "/vaults/"+alias, "name=new&value=new", cookie, csrfToken); write.Code != http.StatusNotFound {
+			t.Fatalf("Legacy vault was writable %s: %d", alias, write.Code)
+		}
+	}
+}

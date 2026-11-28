@@ -23,6 +23,6 @@ func Edit(c *gin.Context) {
       c.Status(http.StatusInternalServerError)
       return
     }
-    redirect.WithMessage(c, sessionVault.RedirectURL(), "Edited successfully")
+    redirect.WithMessage(c, sessionVault.URL(), "Edited successfully")
   }
 }

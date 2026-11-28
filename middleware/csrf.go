@@ -8,7 +8,6 @@ import (
   "github.com/gin-gonic/gin"
   "github.com/gin-contrib/sessions"
   "github.com/jarmo/secrets/crypto"
-  "github.com/jarmo/secrets-web/session"
   "github.com/jarmo/secrets-web/templates"
 )
 
@@ -37,8 +36,8 @@ func CsrfProtection() gin.HandlerFunc {
       token := CsrfToken(sessions.Default(c))
       if subtle.ConstantTimeCompare([]byte(token), []byte(c.GetHeader("X-Csrf-Token"))) != 1 {
         c.HTML(http.StatusPreconditionFailed, templates.Path("login"), gin.H{
-          "sessionMaxAgeInSeconds": session.MaxAgeInSeconds,
           "csrfToken": token,
+          "authPage": true,
         })
         c.AbortWithStatus(http.StatusPreconditionFailed)
         return

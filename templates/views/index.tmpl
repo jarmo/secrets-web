@@ -5,7 +5,7 @@
   <div class="vault-heading">
     <div class="page-heading vault-title">
       <p class="eyebrow">Encrypted vault</p>
-      <h1 title="{{ .alias }}">{{ if .alias }}{{ .alias }}{{ else }}Your secrets{{ end }}</h1>
+      <h1 title="{{ .alias }}">{{ .alias }}</h1>
     </div>
     <details id="add-secret" class="new-secret">
     <summary>Add secret</summary>
@@ -26,7 +26,7 @@
   </div>
   {{ if .secrets }}
   <div class="section-toolbar">
-    <form class="filter" action="{{ .vaultPath }}{{ if .user }}/secrets{{ end }}" method="GET" data-container="#secrets" role="search">
+    <form class="filter" action="{{ .vaultPath }}/secrets" method="GET" data-container="#secrets" role="search">
       <label for="filter" class="sr-only">Filter secrets</label>
       <input class="filter-input" id="filter" name="filter" type="search" autocomplete="off" placeholder="Filter secrets…" autofocus>
       <button type="button" class="filter-clear" tabindex="-1" data-clear-filter aria-label="Clear secrets filter" hidden>×</button>
@@ -39,5 +39,4 @@
   <div id="secrets" aria-label="Secrets">
     {{ template "/templates/views/_secrets.tmpl" . }}
   </div>
-  {{ if not .user }}<p class="help-text" style="margin-top: 2rem;"><a href="/">Return to login</a></p>{{ end }}
 </main>

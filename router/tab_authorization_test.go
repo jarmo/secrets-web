@@ -1,7 +1,6 @@
 package router
 
 import (
-  "encoding/base64"
   "net/http"
   "net/http/httptest"
   "net/url"
@@ -17,7 +16,7 @@ func TestAccountSessionRequiresTabToken(t *testing.T) {
   noToken := httptest.NewRequest("POST", "/login", strings.NewReader(credentials))
   noToken.Header.Set("Cookie", csrfCookie)
   noToken.Header.Set("X-Csrf-Token", csrfToken)
-  noToken.Header.Set("X-Credentials", base64.StdEncoding.EncodeToString([]byte("bob:"+fixture.userPassword)))
+  noToken.Header.Set("Content-Type", "application/x-www-form-urlencoded")
   rejected := httptest.NewRecorder()
   fixture.router.ServeHTTP(rejected, noToken)
   if rejected.Code != http.StatusUnauthorized {

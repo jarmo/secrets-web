@@ -16,7 +16,7 @@ func TestLoginWithExpiredCsrfCookie(t *testing.T) {
     status int
   }{
     {"bob", fixture.userPassword, http.StatusNoContent},
-    {"production", "vault-owner-password", http.StatusSeeOther},
+    {"production", "vault-owner-password", http.StatusUnauthorized},
   } {
     t.Run(login.username, func(t *testing.T) {
       _, staleToken := fixture.csrf()

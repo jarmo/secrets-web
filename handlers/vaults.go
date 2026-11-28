@@ -64,7 +64,6 @@ func Vaults(configurationPath string) gin.HandlerFunc {
       "vaults": accessible,
       "showVaultsLink": len(accessible) > 1,
       "csrfToken": middleware.CsrfToken(sessions.Default(c)),
-      "sessionMaxAgeInSeconds": session.MaxAgeInSeconds,
     })
   }
 }

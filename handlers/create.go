@@ -18,5 +18,5 @@ func Create(c *gin.Context) {
     c.Status(http.StatusInternalServerError)
     return
   }
-  redirect.WithMessage(c, sessionVault.RedirectURL(), "Added successfully")
+  redirect.WithMessage(c, sessionVault.URL(), "Added successfully")
 }

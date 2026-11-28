@@ -21,6 +21,6 @@ func Delete(c *gin.Context) {
       c.Status(http.StatusInternalServerError)
       return
     }
-    redirect.WithMessage(c, sessionVault.RedirectURL(), "Deleted successfully")
+    redirect.WithMessage(c, sessionVault.URL(), "Deleted successfully")
   }
 }

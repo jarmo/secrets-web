@@ -75,7 +75,7 @@ func TestUserVaultAccessAndEditing(t *testing.T) {
 	if result := send("PUT", "/vaults/production/"+newSecretID, url.Values{"name": {"Renamed"}, "value": {"Updated value"}}.Encode(), sessionCookie, csrfToken); result.Code != http.StatusSeeOther {
 		t.Fatalf("Edit shared secret: %d", result.Code)
 	}
-	productionSecrets, err = storage.Read(productionPath, []byte("vault-owner-password"))
+	productionSecrets, err = storage.ReadForUser(productionPath, fixture.ownerKey)
 	if err != nil || len(productionSecrets) != 2 || productionSecrets[1].Name != "Renamed" || productionSecrets[1].Value != "Updated value" {
 		t.Fatalf("Owner cannot read edited user vault: %v, %v", productionSecrets, err)
 	}
@@ -86,7 +86,7 @@ func TestUserVaultAccessAndEditing(t *testing.T) {
 	if err != nil || len(productionSecrets) != 1 || productionSecrets[0].Name != "API token" {
 		t.Fatalf("User deleted the wrong secret: %v, %v", productionSecrets, err)
 	}
-	unaffected, err := storage.Read(otherPath, []byte("another-password"))
+	unaffected, err := storage.ReadForUser(otherPath, fixture.ownerKey)
 	if err != nil || len(unaffected) != 1 || unaffected[0].Name != "Unshared secret" {
 		t.Fatalf("Unshared vault was modified: %v, %v", unaffected, err)
 	}
@@ -125,7 +125,7 @@ func TestSingleAccessibleVaultRedirectsToEditor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := storage.AssociateUser(fixture.productionPath, []byte("vault-owner-password"), account.Identity); err != nil {
+	if err := storage.AssociateUserForUser(fixture.productionPath, fixture.ownerKey, account.Identity); err != nil {
 		t.Fatal(err)
 	}
 
@@ -145,7 +145,7 @@ func TestSingleAccessibleVaultRedirectsToEditor(t *testing.T) {
 			t.Fatalf("Vaults navigation should be hidden for a single vault on %s: %d", address, page.Code)
 		}
 	}
-	if err := storage.AssociateUser(fixture.developmentPath, []byte("development-password"), account.Identity); err != nil {
+	if err := storage.AssociateUserForUser(fixture.developmentPath, fixture.ownerKey, account.Identity); err != nil {
 		t.Fatal(err)
 	}
 	page := fixture.send("GET", "/vaults/production", "", login.Header().Get("Set-Cookie"), "")

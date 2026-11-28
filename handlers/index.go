@@ -19,27 +19,18 @@ func Index(c *gin.Context) {
 func renderVault(c *gin.Context, displayError error) {
   vaultSession := c.MustGet("session").(session.Vault)
   result := vault.List(vaultSession.Secrets, "")
-  view := "index"
-  if vaultSession.UserKey != nil {
-    view = "vault"
-  }
 
-  username := ""
-  if current, ok := c.Get("userSession"); ok {
-    username = current.(session.UserSession).Username
-  }
+  userSession := c.MustGet("userSession").(session.UserSession)
 
-  c.HTML(http.StatusOK, templates.Path(view), gin.H{
+  c.HTML(http.StatusOK, templates.Path("vault"), gin.H{
     "message": redirect.Message(c),
     "error": displayError,
     "secrets": result,
     "vaultPath": vaultSession.URL(),
-    "user": vaultSession.UserKey != nil,
     "alias": vaultSession.Alias,
-    "username": username,
+    "username": userSession.Username,
     "showVaultsLink": len(c.GetStringSlice("accessibleVaults")) > 1,
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),
-    "sessionMaxAgeInSeconds": session.MaxAgeInSeconds,
   })
 }
 

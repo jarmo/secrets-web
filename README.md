@@ -6,7 +6,7 @@ Self-hosted web interface for [secrets](https://github.com/jarmo/secrets). [secr
 
 ## Installation
 
-Download a binary from [releases](https://github.com/jarmo/secrets-web/releases) and put `secrets-web` in your `PATH`. Install [secrets-cli](https://github.com/jarmo/secrets-cli#readme) **version 7.x or newer** on the server; **do not use older CLI versions**. If you have legacy vaults, follow the [CLI migration guide](https://github.com/jarmo/secrets-cli#migrating-legacy-vaults) using CLI 7.x before upgrading to the next major version.
+Download a binary from [releases](https://github.com/jarmo/secrets-web/releases) and put `secrets-web` in your `PATH`. Install [secrets-cli](https://github.com/jarmo/secrets-cli#readme) **version 8.x or newer** on the server; **do not use older CLI versions**. If you have legacy vaults, see the [legacy vaults note](#legacy-vaults) before upgrading.
 
 ## Getting started
 
@@ -15,8 +15,10 @@ First create and activate a user using the CLI, then create a vault:
 ```sh
 secrets user-create alice
 secrets user-activate alice
-secrets initialize --path /path/to/production.json --alias production --user alice
+secrets initialize --path /path/to/production.json --alias production
 ```
+
+Enter `alice` when prompted for the vault owner username; initialization does not require her password.
 
 Start the web server with an HTTPS certificate and private key:
 
@@ -41,10 +43,10 @@ Give Bob the one-time setup code securely. Bob opens `/activate` in the web app,
 Once Bob has activated his account, grant him access from the CLI:
 
 ```sh
-secrets user-add bob --alias production --user alice
+secrets user-add bob --alias production
 ```
 
-Bob can then log in with his own username and password. To create more vaults, use `secrets initialize` and grant existing users access with `secrets user-add`.
+Enter Alice's username and password when prompted by `user-add`. Bob can then log in with his own username and password. To create more vaults, use `secrets initialize` and grant existing users access with `secrets user-add`.
 
 After login, the app shows each user's accessible vaults; if there is only one, it opens directly. The **Settings** page lets users change their password for every vault they can access. No password recovery is provided.
 
@@ -65,7 +67,7 @@ Use `secrets-web --help` for other options, including host, port and PID file. C
 
 ## Legacy vaults
 
-During the transition, legacy vault alias/password login remains available for vaults that still have password-based access. **Migrate every legacy vault before the next major version**, which will remove that support. The [CLI migration guide](https://github.com/jarmo/secrets-cli#migrating-legacy-vaults) includes commands for converting and verifying multiple vaults, plus backups before and after migration. New vaults use user-based access only.
+Legacy password-only vaults are no longer supported. If you still use them, stay on the latest [secrets-cli 7.x](https://github.com/jarmo/secrets-cli/releases) and [secrets-web 2.x](https://github.com/jarmo/secrets-web/releases). Back up and migrate all legacy vaults to user-only access with CLI 7.x before upgrading to CLI 8.x or web 3.x. See the [7.x migration guide](https://github.com/jarmo/secrets-cli/blob/v7.1.1/README.md#migrating-legacy-vaults). Existing user-only version-2 vaults do not need migration.
 
 ## Backups
 
@@ -88,8 +90,10 @@ export XDG_CONFIG_HOME="$(pwd)/tmp"
 mkdir -p "$XDG_CONFIG_HOME"
 secrets user-create dev
 secrets user-activate dev
-secrets initialize --path "$(pwd)/tmp/secrets-dev.json" --alias dev --user dev
+secrets initialize --path "$(pwd)/tmp/secrets-dev.json" --alias dev
 ```
+
+Enter `dev` when prompted for the vault owner username.
 
 Install [fswatch](https://emcrisostomo.github.io/fswatch/) for automatic restarts, then run:
 

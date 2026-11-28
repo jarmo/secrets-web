@@ -37,9 +37,9 @@ func TestCacheControlNeverCachesDynamicURLs(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(CacheControl())
-	r.GET("/secrets", func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.GET("/vaults/production/secrets", func(c *gin.Context) { c.Status(http.StatusOK) })
 	r.GET("/public/test.js", func(c *gin.Context) { c.Status(http.StatusOK) })
-	for _, path := range []string{"/secrets?file=test.js", "/secrets"} {
+	for _, path := range []string{"/vaults/production/secrets?file=test.js", "/vaults/production/secrets"} {
 		response := httptest.NewRecorder()
 		r.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if !strings.Contains(response.Header().Get("Cache-Control"), "no-store") {

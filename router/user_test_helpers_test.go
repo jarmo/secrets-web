@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"crypto/ecdh"
 
 	"github.com/jarmo/secrets/user"
 	"github.com/jarmo/secrets/secret"
@@ -29,6 +30,7 @@ type userWebTestFixture struct {
 	productionPath  string
 	developmentPath string
 	otherPath       string
+	ownerKey        *ecdh.PrivateKey
 }
 
 func newUserWebTestFixture(t *testing.T) *userWebTestFixture {
@@ -57,18 +59,46 @@ func newUserWebTestFixture(t *testing.T) *userWebTestFixture {
 	path.Store(configPath, productionPath, "production")
 	path.Store(configPath, developmentPath, "development")
 	path.Store(configPath, otherPath, "private")
-	storage.Write(productionPath, []byte("vault-owner-password"), []secret.Secret{secret.New("API token", "private value")})
-	storage.Write(developmentPath, []byte("development-password"), []secret.Secret{secret.New("Staging token", "another private value")})
-	storage.Write(otherPath, []byte("another-password"), []secret.Secret{secret.New("Unshared secret", "not for Bob")})
-	if err := storage.AssociateUser(productionPath, []byte("vault-owner-password"), bob.Identity); err != nil {
+	bobKey, err := bob.Unlock([]byte(userPassword))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := storage.AssociateUser(developmentPath, []byte("development-password"), bob.Identity); err != nil {
+	if err := user.Register(usersDirectory, "other", []byte("other-private-password")); err != nil {
+		t.Fatal(err)
+	}
+	other, err := user.Load(usersDirectory, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherKey, err := other.Unlock([]byte("other-private-password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, vaultPath := range []string{productionPath, developmentPath} {
+		if err := storage.InitializeForUser(vaultPath, other.Identity); err != nil {
+			t.Fatal(err)
+		}
+		if err := storage.AssociateUserForUser(vaultPath, otherKey, bob.Identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := storage.WriteForUser(productionPath, bobKey, []secret.Secret{secret.New("API token", "private value")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.WriteForUser(developmentPath, bobKey, []secret.Secret{secret.New("Staging token", "another private value")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.InitializeForUser(otherPath, other.Identity); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.WriteForUser(otherPath, otherKey, []secret.Secret{secret.New("Unshared secret", "not for Bob")}); err != nil {
 		t.Fatal(err)
 	}
 	conflictingVaultPath := filepath.Join(directory, "bob-vault.json")
 	path.Store(configPath, conflictingVaultPath, "bob")
-	storage.Write(conflictingVaultPath, []byte("vault-password"), nil)
+	if err := storage.InitializeForUser(conflictingVaultPath, other.Identity); err != nil {
+		t.Fatal(err)
+	}
 
 	return &userWebTestFixture{
 		t:               t,
@@ -80,6 +110,7 @@ func newUserWebTestFixture(t *testing.T) *userWebTestFixture {
 		productionPath:  productionPath,
 		developmentPath: developmentPath,
 		otherPath:       otherPath,
+		ownerKey:        otherKey,
 	}
 }
 
@@ -97,10 +128,6 @@ func (fixture *userWebTestFixture) send(method, target, body, cookie, csrf strin
 	}
 	if cookie != "" || target == "/login" {
 		request.Header.Set("X-Tab-Token", fixture.tabToken)
-	}
-	if method == "POST" && target == "/login" {
-		form, _ := url.ParseQuery(body)
-		request.Header.Set("X-Credentials", base64.StdEncoding.EncodeToString([]byte(form.Get("username")+":"+form.Get("password"))))
 	}
 	response := httptest.NewRecorder()
 	fixture.router.ServeHTTP(response, request)

@@ -47,7 +47,9 @@ func TestUserVaultEditorRefinements(t *testing.T) {
 
 func TestEmptyVaultHidesFilter(t *testing.T) {
   fixture := newUserWebTestFixture(t)
-  storage.Write(fixture.productionPath, []byte("vault-owner-password"), nil)
+  if err := storage.WriteForUser(fixture.productionPath, fixture.ownerKey, nil); err != nil {
+    t.Fatal(err)
+  }
   csrfCookie, csrfToken := fixture.csrf()
   userCookie := fixture.login(csrfCookie, csrfToken)
   page := fixture.send("GET", "/vaults/production", "", userCookie, "")

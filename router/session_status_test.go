@@ -33,9 +33,14 @@ func TestSessionStatusAndAutomaticRefreshScript(t *testing.T) {
     if response.Code != http.StatusOK {
       t.Fatalf("Page %s: %d", page, response.Code)
     }
-    if !strings.Contains(response.Body.String(), "/public/assets/js/session_expiration.js") {
+    if !strings.Contains(response.Body.String(), "/public/assets/js/app.js") || strings.Contains(response.Body.String(), "/public/assets/js/session_expiration.js") {
       t.Fatalf("Page %s has no session expiration check", page)
     }
+  }
+
+  script := fixture.send("GET", "/public/assets/js/app.js", "", "", "")
+  if script.Code != http.StatusOK || !strings.Contains(script.Body.String(), "setInterval(checkAccount, 5000)") {
+    t.Fatal("Account script has no session expiration check")
   }
 
   if err := user.ChangePassword(fixture.usersDirectory, "bob", []byte(fixture.userPassword), []byte("different valid password 456")); err != nil {
@@ -66,7 +71,7 @@ func TestSessionStatusDetectsRevokedVaultAccess(t *testing.T) {
     t.Fatalf("Unshared vault status: %d", result.Code)
   }
 
-  if err := storage.RemoveUser(fixture.productionPath, fixture.usersDirectory, "bob", []byte("vault-owner-password")); err != nil {
+  if err := storage.RemoveUserForUser(fixture.productionPath, fixture.usersDirectory, "bob", fixture.ownerKey); err != nil {
     t.Fatal(err)
   }
   revoked := fixture.send("GET", "/session/status?vault=production", "", cookie, "")

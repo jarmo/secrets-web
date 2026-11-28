@@ -17,7 +17,6 @@ func Settings(c *gin.Context) {
     "username": userSession.Username,
     "showVaultsLink": len(c.GetStringSlice("accessibleVaults")) > 1,
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),
-    "sessionMaxAgeInSeconds": session.MaxAgeInSeconds,
   })
 }
 

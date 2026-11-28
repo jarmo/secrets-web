@@ -44,7 +44,6 @@ func Create(configurationPath, usersDirectory string, prodModeEnabled bool) *gin
 
 func initRoutes(router *gin.Engine, configurationPath, usersDirectory string, users *session.UserSessions) {
   authLimit := middleware.NewAuthLimiter()
-  legacyLimit := middleware.NewLegacyAuthLimiter()
   router.POST("/logout", handlers.Logout(users))
   router.GET("/session/status", func(c *gin.Context) {
     userSession, ok := users.Inspect(c)
@@ -85,37 +84,22 @@ func initRoutes(router *gin.Engine, configurationPath, usersDirectory string, us
   userVault.DELETE("/:id", handlers.Delete)
 
   router.GET("/login", func(c *gin.Context) { c.Redirect(http.StatusSeeOther, "/") })
-  router.POST("/login", authLimit.Limit(), handlers.Login(configurationPath, usersDirectory, users))
+  router.POST("/login", authLimit.Limit(), handlers.Login(usersDirectory, users))
   router.GET("/activate", handlers.ActivationForm)
   router.POST("/activate", authLimit.Limit(), handlers.Activate(usersDirectory))
 
-  router.GET("/", legacyLimit.LimitCredentials(), func(c *gin.Context) {
+  router.GET("/", func(c *gin.Context) {
     if _, ok := users.Current(c); ok {
       c.Redirect(303, "/vaults")
       return
     }
     // A new tab or refreshed document has no in-memory tab token. Show the
     // login form without clearing the cookie used by a different open tab.
-    if c.GetHeader("X-Credentials") == "" {
-      c.HTML(http.StatusUnauthorized, templates.Path("login"), gin.H{
-        "sessionMaxAgeInSeconds": session.MaxAgeInSeconds,
-        "csrfToken": middleware.CsrfToken(sessions.Default(c)),
-        "authPage": true,
-      })
-      return
-    }
-    middleware.Authenticated(configurationPath)(c)
-    if c.IsAborted() {
-      return
-    }
-    handlers.Index(c)
+    c.HTML(http.StatusUnauthorized, templates.Path("login"), gin.H{
+      "csrfToken": middleware.CsrfToken(sessions.Default(c)),
+      "authPage": true,
+    })
   })
-
-  authenticated := router.Group("", legacyLimit.LimitCredentials(), middleware.Authenticated(configurationPath))
-  authenticated.GET("/secrets", handlers.List)
-  authenticated.POST("/secrets", middleware.ParseSecretForm(), handlers.Create)
-  authenticated.PUT("/secrets/:id", middleware.ParseSecretForm(), handlers.Edit)
-  authenticated.DELETE("/secrets/:id", handlers.Delete)
 }
 
 func initTemplates() *template.Template {

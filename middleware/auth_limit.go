@@ -29,30 +29,12 @@ type authWindow struct {
 const (
 	authWindowDuration = time.Minute
 	authMaxAttempts    = 20
-	legacyMaxAttempts  = 120
 	authMaxClients     = 10000
 	authMaxConcurrent  = 4
 )
 
 func NewAuthLimiter() *AuthLimiter {
 	return &AuthLimiter{clients: make(map[string]authWindow), active: make(chan struct{}, authMaxConcurrent), maxAttempts: authMaxAttempts}
-}
-
-func NewLegacyAuthLimiter() *AuthLimiter {
-	limiter := NewAuthLimiter()
-	limiter.maxAttempts = legacyMaxAttempts
-	return limiter
-}
-
-func (limiter *AuthLimiter) LimitCredentials() gin.HandlerFunc {
-	limited := limiter.Limit()
-	return func(c *gin.Context) {
-		if c.GetHeader("X-Credentials") == "" {
-			c.Next()
-			return
-		}
-		limited(c)
-	}
 }
 
 func (limiter *AuthLimiter) Limit() gin.HandlerFunc {
