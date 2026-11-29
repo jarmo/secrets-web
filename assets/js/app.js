@@ -106,9 +106,9 @@ function App(csrfToken) {
     if (!page.querySelector("main.app-shell") || !page.title) return location.replace("/")
     document.body.innerHTML = page.body.innerHTML
     document.title = page.title
-    var currentVault = document.querySelector('meta[name="x-vault-alias"]')
+    var currentVault = document.querySelector('meta[name="x-vault-name"]')
     if (currentVault) currentVault.remove()
-    var nextVault = page.querySelector('meta[name="x-vault-alias"]')
+    var nextVault = page.querySelector('meta[name="x-vault-name"]')
     if (nextVault) document.head.appendChild(nextVault.cloneNode(true))
     var token = page.querySelector('meta[name="x-csrf-token"]')
     if (token) csrfToken = token.content
@@ -119,7 +119,7 @@ function App(csrfToken) {
 
   function checkAccount() {
     if (!tabToken) return
-    var vault = document.querySelector('meta[name="x-vault-alias"]')
+    var vault = document.querySelector('meta[name="x-vault-name"]')
     var currentPage = location.pathname + location.search
     var path = "/session/status" + (vault ? "?vault=" + encodeURIComponent(vault.content) : "")
     send(path, "GET").then(function(response) {

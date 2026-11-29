@@ -20,6 +20,7 @@ type Serve struct {
   Port string
   Pid string
   UsersDirectory string
+  VaultsDirectory string
 }
 
 func (command Serve) Execute() {
@@ -36,11 +37,11 @@ func serveUntilExit(command Serve) error {
   if !isProdMode && command.Host != "" && command.Host != "localhost" && command.Host != "127.0.0.1" && command.Host != "::1" {
     return errors.New("HTTP development mode is restricted to localhost")
   }
-  configurationPath, usersDirectory, err := resolveStoragePaths(command.ConfigurationPath, command.UsersDirectory)
+  configurationPath, usersDirectory, err := resolveStoragePaths(command.ConfigurationPath, command.UsersDirectory, command.VaultsDirectory)
   if err != nil {
     return err
   }
-  router := router.Create(configurationPath, usersDirectory, isProdMode)
+  router := router.Create(configurationPath, usersDirectory, command.VaultsDirectory, isProdMode)
   port := argumentOrDefault(command.Port, "9090")
 
   if command.Pid != "" {
@@ -56,8 +57,14 @@ func serveUntilExit(command Serve) error {
 
 }
 
-func resolveStoragePaths(configurationPath, usersDirectory string) (string, string, error) {
+func resolveStoragePaths(configurationPath, usersDirectory, vaultsDirectory string) (string, string, error) {
   if configurationPath != "" && usersDirectory != "" {
+    if _, err := path.UsersDirectory(configurationPath); err != nil {
+      return "", "", err
+    }
+    if _, err := (path.VaultSource{ConfigurationPath: configurationPath, Directory: vaultsDirectory}).Vaults(); err != nil {
+      return "", "", err
+    }
     return configurationPath, usersDirectory, nil
   }
 
@@ -77,11 +84,14 @@ func resolveStoragePaths(configurationPath, usersDirectory string) (string, stri
   if configurationPath == "" {
     configurationPath = filepath.Join(secretsDirectory, "config.json")
   }
+  configured, err := path.UsersDirectory(configurationPath)
+  if err != nil {
+    return "", "", err
+  }
+  if _, err := (path.VaultSource{ConfigurationPath: configurationPath, Directory: vaultsDirectory}).Vaults(); err != nil {
+    return "", "", err
+  }
   if usersDirectory == "" {
-    configured, err := path.UsersDirectory(configurationPath)
-    if err != nil {
-      return "", "", err
-    }
     if configured != "" {
       usersDirectory = configured
     } else {

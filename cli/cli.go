@@ -16,7 +16,7 @@ func createUsage() string {
 Usage:
   secrets-web (-h | --help)
   secrets-web (-v | --version)
-  secrets-web serve --cert=CERT_PATH --cert-priv-key=CERT_PRIVATE_KEY_PATH [--config=CONFIG_PATH] [--host=HOST] [--port=PORT] [--pid=PID_PATH] [--users-dir=USERS_DIR]
+  secrets-web serve --cert=CERT_PATH --cert-priv-key=CERT_PRIVATE_KEY_PATH [--config=CONFIG_PATH] [--host=HOST] [--port=PORT] [--pid=PID_PATH] [--users-dir=USERS_DIR] [--vaults-dir=VAULTS_DIR]
 
 Options:
   --config CONFIG_PATH                      Vault configuration file (defaults to the CLI configuration).
@@ -26,6 +26,7 @@ Options:
   --port PORT                               Port to listen on. Defaults to 9090.
   --pid PID_PATH                            Save PID to file.
   --users-dir USERS_DIR                     User account directory (defaults to the CLI user directory).
+  --vaults-dir VAULTS_DIR                   Vault directory (overrides VaultsDir in configuration).
   -h --help                                 Show this screen.
   -v --version                              Show version.`
 }
@@ -40,7 +41,8 @@ func createCommand(arguments map[string]interface {}) command.Executable {
     port := argument(arguments, "--port")
     pid := argument(arguments, "--pid")
     usersDirectory := argument(arguments, "--users-dir")
-    return command.Serve{ConfigurationPath: configPath, CertificatePath: certificatePath, CertificatePrivKeyPath: certificatePrivKeyPath, Host: host, Port: port, Pid: pid, UsersDirectory: usersDirectory}
+    vaultsDirectory := argument(arguments, "--vaults-dir")
+    return command.Serve{ConfigurationPath: configPath, CertificatePath: certificatePath, CertificatePrivKeyPath: certificatePrivKeyPath, Host: host, Port: port, Pid: pid, UsersDirectory: usersDirectory, VaultsDirectory: vaultsDirectory}
   } else {
     return nil
   }

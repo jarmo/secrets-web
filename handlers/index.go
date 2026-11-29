@@ -27,7 +27,7 @@ func renderVault(c *gin.Context, displayError error) {
     "error": displayError,
     "secrets": result,
     "vaultPath": vaultSession.URL(),
-    "alias": vaultSession.Alias,
+    "vaultName": vaultSession.Name,
     "username": userSession.Username,
     "showVaultsLink": len(c.GetStringSlice("accessibleVaults")) > 1,
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),

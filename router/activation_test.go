@@ -22,7 +22,7 @@ func TestUserActivation(t *testing.T) {
   if err != nil {
     t.Fatal(err)
   }
-  router := Create("unused-config", usersDirectory, false)
+  router := Create("unused-config", usersDirectory, "", false)
   response := httptest.NewRecorder()
   router.ServeHTTP(response, httptest.NewRequest("GET", "/activate", nil))
   if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Activate your account") {

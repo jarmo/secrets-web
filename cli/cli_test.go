@@ -12,6 +12,9 @@ func TestCommand_ServeWithoutConfig(t *testing.T) {
   if parsedCommand.ConfigurationPath != "" {
     t.Fatalf("Expected default configuration path, got %q", parsedCommand.ConfigurationPath)
   }
+  if parsedCommand.VaultsDirectory != "" {
+    t.Fatalf("Expected default vault directory, got %q", parsedCommand.VaultsDirectory)
+  }
   if parsedCommand.UsersDirectory != "" {
     t.Fatalf("Expected default user directory, got %q", parsedCommand.UsersDirectory)
   }
@@ -140,5 +143,14 @@ func TestCommand_ServeWithUsersDirectory(t *testing.T) {
   }).(command.Serve)
   if parsedCommand.UsersDirectory != "/private/users" {
     t.Fatalf("Expected user directory, got %q", parsedCommand.UsersDirectory)
+  }
+}
+
+func TestCommand_ServeWithVaultsDirectory(t *testing.T) {
+  parsedCommand := Command(version, []string{
+    "serve", "--config", "config-path", "--cert", "cert", "--cert-priv-key", "key", "--users-dir", "/private/users", "--vaults-dir", "/private/vaults",
+  }).(command.Serve)
+  if parsedCommand.VaultsDirectory != "/private/vaults" || parsedCommand.UsersDirectory != "/private/users" {
+    t.Fatalf("Unexpected directories: %q, %q", parsedCommand.VaultsDirectory, parsedCommand.UsersDirectory)
   }
 }

@@ -9,14 +9,14 @@ import (
 )
 
 type Vault struct {
-  Alias string
+  Name string
   Path string
   Secrets []secret.Secret
   UserKey *ecdh.PrivateKey
 }
 
 func (vault Vault) URL() string {
-  return "/vaults/" + url.PathEscape(vault.Alias)
+  return "/vaults/" + url.PathEscape(vault.Name)
 }
 
 func (vault Vault) Save(secrets []secret.Secret) error {

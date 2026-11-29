@@ -3,6 +3,7 @@ package router
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,6 @@ import (
 	"github.com/jarmo/secrets/user"
 	"github.com/jarmo/secrets/secret"
 	"github.com/jarmo/secrets/storage"
-	"github.com/jarmo/secrets/storage/path"
 )
 
 type userWebTestFixture struct {
@@ -53,12 +53,20 @@ func newUserWebTestFixture(t *testing.T) *userWebTestFixture {
 	}
 
 	configPath := filepath.Join(directory, "config.json")
-	productionPath := filepath.Join(directory, "production.json")
-	developmentPath := filepath.Join(directory, "development.json")
-	otherPath := filepath.Join(directory, "other.json")
-	path.Store(configPath, productionPath, "production")
-	path.Store(configPath, developmentPath, "development")
-	path.Store(configPath, otherPath, "private")
+	vaultsDirectory := filepath.Join(directory, "vaults")
+	if err := os.Mkdir(vaultsDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	configuration, err := json.Marshal(map[string]string{"VaultsDir": vaultsDirectory, "UsersDir": usersDirectory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, configuration, 0600); err != nil {
+		t.Fatal(err)
+	}
+	productionPath := filepath.Join(vaultsDirectory, "production.json")
+	developmentPath := filepath.Join(vaultsDirectory, "development.json")
+	otherPath := filepath.Join(vaultsDirectory, "private.json")
 	bobKey, err := bob.Unlock([]byte(userPassword))
 	if err != nil {
 		t.Fatal(err)
@@ -94,15 +102,14 @@ func newUserWebTestFixture(t *testing.T) *userWebTestFixture {
 	if err := storage.WriteForUser(otherPath, otherKey, []secret.Secret{secret.New("Unshared secret", "not for Bob")}); err != nil {
 		t.Fatal(err)
 	}
-	conflictingVaultPath := filepath.Join(directory, "bob-vault.json")
-	path.Store(configPath, conflictingVaultPath, "bob")
+	conflictingVaultPath := filepath.Join(vaultsDirectory, "bob.json")
 	if err := storage.InitializeForUser(conflictingVaultPath, other.Identity); err != nil {
 		t.Fatal(err)
 	}
 
 	return &userWebTestFixture{
 		t:               t,
-		router:          Create(configPath, usersDirectory, false),
+		router:          Create(configPath, usersDirectory, "", false),
 		userPassword:  userPassword,
 		tabToken:      base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x7a}, 32)),
 		bob:             bob,

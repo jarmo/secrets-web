@@ -9,11 +9,11 @@ import (
   "github.com/jarmo/secrets-web/session"
 )
 
-func VaultAccess(configurationPath string) gin.HandlerFunc {
+func VaultAccess(source path.VaultSource) gin.HandlerFunc {
   return func(c *gin.Context) {
     userSession := c.MustGet("userSession").(session.UserSession)
-    alias := c.Param("alias")
-    vaultPath, err := path.Get(configurationPath, alias)
+    vaultName := c.Param("vaultName")
+    vaultPath, err := source.Get(vaultName)
     if err != nil {
       c.AbortWithStatus(http.StatusNotFound)
       return
@@ -23,7 +23,7 @@ func VaultAccess(configurationPath string) gin.HandlerFunc {
       c.AbortWithStatus(http.StatusNotFound)
       return
     }
-    c.Set("session", session.Vault{Alias: alias, Path: vaultPath, UserKey: userSession.PrivateKey, Secrets: secrets})
+    c.Set("session", session.Vault{Name: vaultName, Path: vaultPath, UserKey: userSession.PrivateKey, Secrets: secrets})
     c.Next()
   }
 }

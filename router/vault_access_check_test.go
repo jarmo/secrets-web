@@ -89,15 +89,15 @@ func TestLegacyVaultsAreNotAccessibleThroughWeb(t *testing.T) {
 	if listing.Code != http.StatusOK || !strings.Contains(listing.Body.String(), "No vaults available yet") {
 		t.Fatalf("Legacy vaults appeared in navigation: %d", listing.Code)
 	}
-	for _, alias := range []string{"production", "development"} {
-		if status := fixture.send("GET", "/session/status?vault="+alias, "", cookie, ""); status.Code != http.StatusForbidden {
-			t.Fatalf("Legacy vault status %s: %d", alias, status.Code)
+	for _, vaultName := range []string{"production", "development"} {
+		if status := fixture.send("GET", "/session/status?vault="+vaultName, "", cookie, ""); status.Code != http.StatusForbidden {
+			t.Fatalf("Legacy vault status %s: %d", vaultName, status.Code)
 		}
-		if page := fixture.send("GET", "/vaults/"+alias, "", cookie, ""); page.Code != http.StatusNotFound {
-			t.Fatalf("Legacy vault opened %s: %d", alias, page.Code)
+		if page := fixture.send("GET", "/vaults/"+vaultName, "", cookie, ""); page.Code != http.StatusNotFound {
+			t.Fatalf("Legacy vault opened %s: %d", vaultName, page.Code)
 		}
-		if write := fixture.send("POST", "/vaults/"+alias, "name=new&value=new", cookie, csrfToken); write.Code != http.StatusNotFound {
-			t.Fatalf("Legacy vault was writable %s: %d", alias, write.Code)
+		if write := fixture.send("POST", "/vaults/"+vaultName, "name=new&value=new", cookie, csrfToken); write.Code != http.StatusNotFound {
+			t.Fatalf("Legacy vault was writable %s: %d", vaultName, write.Code)
 		}
 	}
 }

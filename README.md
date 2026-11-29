@@ -15,7 +15,7 @@ First create and activate a user using the CLI, then create a vault:
 ```sh
 secrets user-create alice
 secrets user-activate alice
-secrets initialize --path /path/to/production.json --alias production
+secrets initialize --vault production
 ```
 
 Enter `alice` when prompted for the vault owner username; initialization does not require her password.
@@ -43,7 +43,7 @@ Give Bob the one-time setup code securely. Bob opens `/activate` in the web app,
 Once Bob has activated his account, grant him access from the CLI:
 
 ```sh
-secrets user-add bob --alias production
+secrets user-add bob --vault production
 ```
 
 Enter Alice's username and password when prompted by `user-add`. Bob can then log in with his own username and password. To create more vaults, use `secrets initialize` and grant existing users access with `secrets user-add`.
@@ -58,10 +58,22 @@ By default, CLI and web use the same locations:
 
 | Setting | Default |
 | --- | --- |
-| Vault aliases | `~/.config/secrets/config.json` |
+| Configuration | `~/.config/secrets/config.json` |
+| Vaults | `~/.config/secrets/vaults` |
 | User accounts | `~/.config/secrets/users` |
 
-Both respect `XDG_CONFIG_HOME`. The configuration file may specify one global `UsersDir` (an absolute path) alongside its `Vaults` array; see the [CLI configuration example](https://github.com/jarmo/secrets-cli#vaults-and-configuration). An existing array-only configuration remains supported and falls back to the default user directory. Use `--config` to select a different configuration file, or `--users-dir` to override its `UsersDir` setting. If the server runs as a different OS user from the CLI, make sure both processes can access the intended configuration, user data and vault files, without making sensitive files publicly readable.
+Both respect `XDG_CONFIG_HOME`. The optional `config.json` accepts only `VaultsDir` and `UsersDir`, both absolute paths:
+
+```json
+{
+  "VaultsDir": "/var/data/vaults",
+  "UsersDir": "/var/data/users"
+}
+```
+
+Omitted or empty properties use their defaults. Vaults are discovered automatically from regular, visible `.json` files directly inside `VaultsDir`; the filename without `.json` is the vault name and URL segment. Create explicitly configured directories before use. Use `--config` to select a different configuration file, `--users-dir` to override `UsersDir`, or `--vaults-dir` to override `VaultsDir`. The server uses command-line overrides before configuration values and defaults. `--vaults-dir` requires an absolute path to an existing directory. The CLI configuration is not modified; make sure CLI administration (especially `user-destroy`) uses the same active vault directory. If the server runs as a different OS user from the CLI, make sure both processes can access the intended configuration, user data and vault files, without making sensitive files publicly readable.
+
+When upgrading from CLI 7.x or web 2.x, replace the old configuration and consolidate active vaults into one directory, following the [CLI migration guide](https://github.com/jarmo/secrets-cli#migrating-configuration-from-cli-7x--web-2x). The old array and `Vaults` property are rejected. Vaults that already use user-only version-2 encryption do not need to be re-encrypted. Upgrade CLI and web together.
 
 Use `secrets-web --help` for other options, including host, port and PID file. Check the installed version with `secrets-web --version`. Release builds use the Git tag; development builds show a commit identifier (and `-dirty` for uncommitted changes).
 
@@ -90,7 +102,7 @@ export XDG_CONFIG_HOME="$(pwd)/tmp"
 mkdir -p "$XDG_CONFIG_HOME"
 secrets user-create dev
 secrets user-activate dev
-secrets initialize --path "$(pwd)/tmp/secrets-dev.json" --alias dev
+secrets initialize --vault dev
 ```
 
 Enter `dev` when prompted for the vault owner username.

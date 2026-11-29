@@ -85,9 +85,9 @@ func TestUserPasswordChange(t *testing.T) {
   if vaults.Code != http.StatusOK || !strings.Contains(vaults.Body.String(), "production") || !strings.Contains(vaults.Body.String(), "development") {
     t.Fatalf("Previously accessible vaults are unavailable: %d", vaults.Code)
   }
-  for _, alias := range []string{"production", "development"} {
-    if result := fixture.send("GET", "/vaults/"+alias, "", newCookie, ""); result.Code != http.StatusOK {
-      t.Fatalf("Lost access to %s: %d", alias, result.Code)
+  for _, vaultName := range []string{"production", "development"} {
+    if result := fixture.send("GET", "/vaults/"+vaultName, "", newCookie, ""); result.Code != http.StatusOK {
+      t.Fatalf("Lost access to %s: %d", vaultName, result.Code)
     }
   }
 

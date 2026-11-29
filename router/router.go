@@ -17,7 +17,7 @@ import (
   "github.com/jarmo/secrets/storage/path"
 )
 
-func Create(configurationPath, usersDirectory string, prodModeEnabled bool) *gin.Engine {
+func Create(configurationPath, usersDirectory, vaultsDirectory string, prodModeEnabled bool) *gin.Engine {
   if prodModeEnabled {
     gin.SetMode(gin.ReleaseMode)
   }
@@ -37,12 +37,13 @@ func Create(configurationPath, usersDirectory string, prodModeEnabled bool) *gin
   router.Use(middleware.RequestSize())
   router.Use(middleware.CsrfProtection())
   router.StaticFS("/public", generated.Assets)
-  initRoutes(router, configurationPath, usersDirectory, session.NewUserSessions(usersDirectory))
+  source := path.VaultSource{ConfigurationPath: configurationPath, Directory: vaultsDirectory}
+  initRoutes(router, source, usersDirectory, session.NewUserSessions(usersDirectory))
 
   return router
 }
 
-func initRoutes(router *gin.Engine, configurationPath, usersDirectory string, users *session.UserSessions) {
+func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory string, users *session.UserSessions) {
   authLimit := middleware.NewAuthLimiter()
   router.POST("/logout", handlers.Logout(users))
   router.GET("/session/status", func(c *gin.Context) {
@@ -51,8 +52,8 @@ func initRoutes(router *gin.Engine, configurationPath, usersDirectory string, us
       c.Status(401)
       return
     }
-    if alias := c.Query("vault"); alias != "" {
-      vaultPath, err := path.Get(configurationPath, alias)
+    if vaultName := c.Query("vault"); vaultName != "" {
+      vaultPath, err := source.Get(vaultName)
       if err != nil {
         c.Status(403)
         return
@@ -73,11 +74,11 @@ func initRoutes(router *gin.Engine, configurationPath, usersDirectory string, us
     }
     c.Set("userSession", userSession)
   })
-  userRoutes.GET("/settings", handlers.VaultNavigation(configurationPath), handlers.Settings)
+  userRoutes.GET("/settings", handlers.VaultNavigation(source), handlers.Settings)
   userRoutes.POST("/settings/password", handlers.ChangeUserPassword(usersDirectory, users))
-  userRoutes.GET("/vaults", handlers.VaultNavigation(configurationPath), handlers.Vaults(configurationPath))
-  userVault := userRoutes.Group("/vaults/:alias", middleware.VaultAccess(configurationPath))
-  userVault.GET("", handlers.VaultNavigation(configurationPath), handlers.Index)
+  userRoutes.GET("/vaults", handlers.VaultNavigation(source), handlers.Vaults())
+  userVault := userRoutes.Group("/vaults/:vaultName", middleware.VaultAccess(source))
+  userVault.GET("", handlers.VaultNavigation(source), handlers.Index)
   userVault.GET("/secrets", handlers.List)
   userVault.POST("", middleware.ParseSecretForm(), handlers.Create)
   userVault.PUT("/:id", middleware.ParseSecretForm(), handlers.Edit)

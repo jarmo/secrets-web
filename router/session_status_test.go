@@ -57,8 +57,8 @@ func TestSessionStatusDetectsRevokedVaultAccess(t *testing.T) {
   cookie := fixture.login(csrfCookie, csrfToken)
 
   vault := fixture.send("GET", "/vaults/production", "", cookie, "")
-  if vault.Code != http.StatusOK || !strings.Contains(vault.Body.String(), `name="x-vault-alias" content="production"`) {
-    t.Fatal("Vault page does not provide its alias for access checks")
+  if vault.Code != http.StatusOK || !strings.Contains(vault.Body.String(), `name="x-vault-name" content="production"`) {
+    t.Fatal("Vault page does not provide its vault name for access checks")
   }
 
   for _, target := range []string{"/session/status?vault=production", "/session/status?vault=development"} {

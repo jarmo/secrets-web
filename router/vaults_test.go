@@ -116,7 +116,7 @@ func TestUserVaultsSortedByName(t *testing.T) {
 
 func TestSingleAccessibleVaultRedirectsToEditor(t *testing.T) {
 	fixture := newUserWebTestFixture(t)
-	usersDirectory := filepath.Join(filepath.Dir(fixture.productionPath), "users")
+	usersDirectory := fixture.usersDirectory
 	password := "solo private password 123"
 	if err := user.Register(usersDirectory, "solo", []byte(password)); err != nil {
 		t.Fatal(err)
@@ -173,7 +173,8 @@ func TestVaultsNavigationForNoAccessibleVaults(t *testing.T) {
 		}
 	}
 
-	if err := os.Remove(filepath.Join(filepath.Dir(fixture.productionPath), "config.json")); err != nil {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.Remove(filepath.Join(filepath.Dir(filepath.Dir(fixture.productionPath)), "config.json")); err != nil {
 		t.Fatal(err)
 	}
 	page := fixture.send("GET", "/vaults", "", login.Header().Get("Set-Cookie"), "")
@@ -191,5 +192,83 @@ func TestVaultsNavigationForMultipleAccessibleVaults(t *testing.T) {
 		if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/vaults" class="nav-link"`) {
 			t.Fatalf("Vaults navigation should appear for multiple vaults on %s: %d", address, page.Code)
 		}
+	}
+}
+
+func TestVaultDiscoveryReflectsFilesystemChanges(t *testing.T) {
+	fixture := newUserWebTestFixture(t)
+	csrfCookie, csrfToken := fixture.csrf()
+	cookie := fixture.login(csrfCookie, csrfToken)
+	directory := filepath.Dir(fixture.productionPath)
+	newPath := filepath.Join(directory, "new-vault.json")
+	if err := storage.InitializeForUser(newPath, fixture.bob.Identity); err != nil {
+		t.Fatal(err)
+	}
+	page := fixture.send("GET", "/vaults", "", cookie, "")
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/vaults/new-vault"`) {
+		t.Fatalf("New vault was not discovered: %d", page.Code)
+	}
+	if page := fixture.send("GET", "/vaults/new-vault", "", cookie, ""); page.Code != http.StatusOK {
+		t.Fatalf("New vault could not be opened: %d", page.Code)
+	}
+	if err := os.Rename(newPath, filepath.Join(directory, "renamed.json")); err != nil {
+		t.Fatal(err)
+	}
+	page = fixture.send("GET", "/vaults", "", cookie, "")
+	if page.Code != http.StatusOK || strings.Contains(page.Body.String(), `href="/vaults/new-vault"`) || !strings.Contains(page.Body.String(), `href="/vaults/renamed"`) {
+		t.Fatalf("Renamed vault was not reflected: %d", page.Code)
+	}
+	if status := fixture.send("GET", "/session/status?vault=new-vault", "", cookie, ""); status.Code != http.StatusForbidden {
+		t.Fatalf("Removed vault remained accessible: %d", status.Code)
+	}
+	if page := fixture.send("GET", "/vaults/renamed", "", cookie, ""); page.Code != http.StatusOK {
+		t.Fatalf("Renamed vault could not be opened: %d", page.Code)
+	}
+}
+
+func TestVaultDirectoryOverride(t *testing.T) {
+	fixture := newUserWebTestFixture(t)
+	configurationPath := filepath.Join(filepath.Dir(filepath.Dir(fixture.productionPath)), "config.json")
+	directory := t.TempDir()
+	fixture.router = Create(configurationPath, fixture.usersDirectory, directory, false)
+	for _, name := range []string{"production", "override-only"} {
+		if err := storage.InitializeForUser(filepath.Join(directory, name+".json"), fixture.bob.Identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	csrfCookie, csrfToken := fixture.csrf()
+	cookie := fixture.login(csrfCookie, csrfToken)
+	page := fixture.send("GET", "/vaults", "", cookie, "")
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/vaults/override-only"`) || !strings.Contains(page.Body.String(), `href="/vaults/production"`) || strings.Contains(page.Body.String(), `href="/vaults/development"`) {
+		t.Fatalf("Unexpected vaults with override: %d, %s", page.Code, page.Body.String())
+	}
+	for _, tc := range []struct {
+		address string
+		status int
+	}{
+		{"/vaults/production", http.StatusOK},
+		{"/vaults/override-only", http.StatusOK},
+		{"/vaults/development", http.StatusNotFound},
+		{"/session/status?vault=override-only", http.StatusNoContent},
+		{"/session/status?vault=development", http.StatusForbidden},
+	} {
+		if response := fixture.send("GET", tc.address, "", cookie, ""); response.Code != tc.status {
+			t.Fatalf("%s returned %d, expected %d", tc.address, response.Code, tc.status)
+		}
+	}
+	if response := fixture.send("POST", "/vaults/production", "name=Override&value=Value", cookie, csrfToken); response.Code != http.StatusSeeOther {
+		t.Fatalf("Write to override directory returned %d", response.Code)
+	}
+	key, err := fixture.bob.Unlock([]byte(fixture.userPassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets, err := storage.ReadForUser(filepath.Join(directory, "production.json"), key)
+	if err != nil || len(secrets) != 1 || secrets[0].Name != "Override" {
+		t.Fatalf("Override vault was not updated: %v, %v", secrets, err)
+	}
+	secrets, err = storage.ReadForUser(fixture.productionPath, key)
+	if err != nil || len(secrets) != 1 || secrets[0].Name != "API token" {
+		t.Fatalf("Configured vault was modified: %v, %v", secrets, err)
 	}
 }

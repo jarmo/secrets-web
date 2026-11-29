@@ -4,8 +4,6 @@ import (
   "crypto/ecdh"
   "net/http"
   "net/url"
-  "os"
-  "sort"
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
@@ -16,32 +14,24 @@ import (
   "github.com/jarmo/secrets-web/templates"
 )
 
-func accessibleVaults(configurationPath string, privateKey *ecdh.PrivateKey) ([]string, error) {
-  aliases, err := path.Aliases(configurationPath)
+func accessibleVaults(source path.VaultSource, privateKey *ecdh.PrivateKey) ([]string, error) {
+  vaults, err := source.Vaults()
   if err != nil {
-    if _, statError := os.Stat(configurationPath); os.IsNotExist(statError) {
-      return nil, nil
-    }
     return nil, err
   }
-  accessible := make([]string, 0, len(aliases))
-  for _, alias := range aliases {
-    vaultPath, err := path.Get(configurationPath, alias)
-    if err != nil {
-      continue
-    }
-    if err := storage.CanAccessForUser(vaultPath, privateKey); err == nil {
-      accessible = append(accessible, alias)
+  accessible := make([]string, 0, len(vaults))
+  for _, vault := range vaults {
+    if err := storage.CanAccessForUser(vault.Path, privateKey); err == nil {
+      accessible = append(accessible, vault.Name)
     }
   }
-  sort.Strings(accessible)
   return accessible, nil
 }
 
-func VaultNavigation(configurationPath string) gin.HandlerFunc {
+func VaultNavigation(source path.VaultSource) gin.HandlerFunc {
   return func(c *gin.Context) {
     current := c.MustGet("userSession").(session.UserSession)
-    accessible, err := accessibleVaults(configurationPath, current.PrivateKey)
+    accessible, err := accessibleVaults(source, current.PrivateKey)
     if err != nil {
       c.AbortWithStatus(http.StatusInternalServerError)
       return
@@ -51,7 +41,7 @@ func VaultNavigation(configurationPath string) gin.HandlerFunc {
   }
 }
 
-func Vaults(configurationPath string) gin.HandlerFunc {
+func Vaults() gin.HandlerFunc {
   return func(c *gin.Context) {
     userSession := c.MustGet("userSession").(session.UserSession)
     accessible := c.GetStringSlice("accessibleVaults")
