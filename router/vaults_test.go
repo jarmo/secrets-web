@@ -141,8 +141,8 @@ func TestSingleAccessibleVaultRedirectsToEditor(t *testing.T) {
 	}
 	for _, address := range []string{"/vaults/production", "/settings"} {
 		page := fixture.send("GET", address, "", login.Header().Get("Set-Cookie"), "")
-		if page.Code != http.StatusOK || strings.Contains(page.Body.String(), `href="/vaults" class="nav-link"`) {
-			t.Fatalf("Vaults navigation should be hidden for a single vault on %s: %d", address, page.Code)
+		if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/vaults" class="nav-link"`) {
+			t.Fatalf("Vaults navigation should appear for a single vault on %s: %d", address, page.Code)
 		}
 	}
 	if err := storage.AssociateUserForUser(fixture.developmentPath, fixture.ownerKey, account.Identity); err != nil {

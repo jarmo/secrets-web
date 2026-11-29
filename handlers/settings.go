@@ -37,7 +37,7 @@ func Settings(c *gin.Context) {
     "error": displayError,
     "passkeys": keys,
     "username": userSession.Username,
-    "showVaultsLink": len(c.GetStringSlice("accessibleVaults")) > 1,
+    "showVaultsLink": len(c.GetStringSlice("accessibleVaults")) > 0,
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),
   })
 }

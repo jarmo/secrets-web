@@ -41,7 +41,7 @@ func Vaults() gin.HandlerFunc {
     c.HTML(http.StatusOK, templates.Path("vaults"), gin.H{
       "username": userSession.Username,
       "vaults": accessible,
-      "showVaultsLink": len(accessible) > 1,
+      "showVaultsLink": len(accessible) > 0,
       "csrfToken": middleware.CsrfToken(sessions.Default(c)),
     })
   }
