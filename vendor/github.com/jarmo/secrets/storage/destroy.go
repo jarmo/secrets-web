@@ -36,20 +36,6 @@ func DestroyUser(vaultPaths []string, usersDirectory, username string, actingKey
 			continue
 		}
 		checked[absolutePath] = true
-		if err := requireVault(absolutePath); err != nil {
-			return fmt.Errorf("Vault %s: %w", absolutePath, err)
-		}
-		data, err := readVaultFile(absolutePath)
-		if err != nil {
-			return err
-		}
-		version, err := vaultVersion(data)
-		if err != nil {
-			return fmt.Errorf("Vault %s: %w", absolutePath, err)
-		}
-		if version == 0 {
-			continue
-		}
 		users, err := ListUsersForUser(absolutePath, usersDirectory, actingKey)
 		if err != nil {
 			return fmt.Errorf("Cannot inspect vault %s: %w", absolutePath, err)
@@ -57,9 +43,6 @@ func DestroyUser(vaultPaths []string, usersDirectory, username string, actingKey
 		found := false
 		remainingUsers := 0
 		for _, vaultUser := range users {
-			if vaultUser.PasswordBased {
-				continue
-			}
 			if vaultUser.Name == username {
 				found = true
 			} else {

@@ -12,7 +12,7 @@ import (
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v3/internal/diagnostics"
   "github.com/jarmo/secrets/user"
 )
 

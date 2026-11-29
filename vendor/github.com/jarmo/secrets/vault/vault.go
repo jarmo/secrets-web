@@ -10,6 +10,8 @@ import (
   "github.com/satori/go.uuid"
 )
 
+var ErrSecretNotFound = errors.New("Secret by specified id not found!")
+
 func List(secrets []secret.Secret, filter string) []secret.Secret {
   return list.Execute(secrets, filter)
 }
@@ -22,7 +24,7 @@ func Add(secrets []secret.Secret, name, value string) (secret.Secret, []secret.S
 func Delete(secrets []secret.Secret, id uuid.UUID) (*secret.Secret, []secret.Secret, error) {
   existingSecretIndex := findIndexById(secrets, id)
   if existingSecretIndex == -1 {
-    return nil, secrets, errors.New("Secret by specified id not found!")
+    return nil, secrets, ErrSecretNotFound
   }
 
   deletedSecret, newSecrets := delete.Execute(secrets, existingSecretIndex)
@@ -32,7 +34,7 @@ func Delete(secrets []secret.Secret, id uuid.UUID) (*secret.Secret, []secret.Sec
 func Edit(secrets []secret.Secret, id uuid.UUID, newName, newValue string) (*secret.Secret, []secret.Secret, error) {
   existingSecretIndex := findIndexById(secrets, id)
   if existingSecretIndex == -1 {
-    return nil, secrets, errors.New("Secret by specified id not found!")
+    return nil, secrets, ErrSecretNotFound
   }
 
   editedSecret, newSecrets := edit.Execute(secrets, existingSecretIndex, newName, newValue)

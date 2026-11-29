@@ -7,9 +7,9 @@ import (
   "io/ioutil"
   "strconv"
 
-  "github.com/jarmo/secrets-web/router"
-  "github.com/jarmo/secrets-web/internal/diagnostics"
-  "github.com/jarmo/secrets-web/passkeys"
+  "github.com/jarmo/secrets-web/v3/router"
+  "github.com/jarmo/secrets-web/v3/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v3/passkeys"
   "github.com/jarmo/secrets/storage/path"
 )
 

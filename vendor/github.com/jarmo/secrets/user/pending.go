@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -26,8 +25,8 @@ type pendingUser struct {
 }
 
 func CreatePending(directory, username string) (string, time.Time, error) {
-	if !validUsername.MatchString(username) {
-		return "", time.Time{}, errors.New("Invalid user username")
+	if err := ValidateUsername(username); err != nil {
+		return "", time.Time{}, err
 	}
 	if err := ensurePrivateDirectory(directory); err != nil {
 		return "", time.Time{}, err
@@ -102,39 +101,13 @@ func Activate(directory, username, setupCode string, password []byte) error {
 }
 
 func loadPending(directory, username string) (pendingUser, error) {
-	if !validUsername.MatchString(username) {
-		return pendingUser{}, errors.New("Invalid user username")
-	}
-	allowedMode, err := accountFileMode(directory)
-	if err != nil {
+	if err := ValidateUsername(username); err != nil {
 		return pendingUser{}, err
 	}
-	path := pendingUserPath(directory, username)
-	info, err := os.Lstat(path)
+	data, err := readAccountFile(directory, pendingUserPath(directory, username), maxPendingFileSize,
+		errors.New("Invalid user setup file"), errors.New("User setup file changed or is too large"))
 	if err != nil {
 		return pendingUser{}, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm() &^ allowedMode != 0 || info.Size() > maxPendingFileSize {
-		return pendingUser{}, errors.New("Invalid user setup file")
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return pendingUser{}, err
-	}
-	defer file.Close()
-	opened, err := file.Stat()
-	if err != nil {
-		return pendingUser{}, err
-	}
-	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) || opened.Size() > maxPendingFileSize {
-		return pendingUser{}, errors.New("User setup file changed or is too large")
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxPendingFileSize+1))
-	if err != nil {
-		return pendingUser{}, err
-	}
-	if len(data) > maxPendingFileSize {
-		return pendingUser{}, errors.New("Invalid user setup file")
 	}
 	var pending pendingUser
 	if err := json.Unmarshal(data, &pending); err != nil {
@@ -150,5 +123,5 @@ func loadPending(directory, username string) (pendingUser, error) {
 }
 
 func pendingUserPath(directory, username string) string {
-	return filepath.Join(directory, username+".pending.json")
+	return filepath.Join(directory, username+pendingFileSuffix)
 }

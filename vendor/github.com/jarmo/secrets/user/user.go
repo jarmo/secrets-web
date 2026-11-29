@@ -2,6 +2,8 @@ package user
 
 import (
 	"crypto/ecdh"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"regexp"
 
@@ -16,9 +18,17 @@ type User struct {
 
 var validUsername = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
-func New(username string, password []byte) (User, error) {
+// ValidateUsername checks the username format used by all account operations.
+func ValidateUsername(username string) error {
 	if !validUsername.MatchString(username) {
-		return User{}, errors.New("Invalid user username")
+		return errors.New("Invalid user username")
+	}
+	return nil
+}
+
+func New(username string, password []byte) (User, error) {
+	if err := ValidateUsername(username); err != nil {
+		return User{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
 		return User{}, err
@@ -31,7 +41,7 @@ func New(username string, password []byte) (User, error) {
 }
 
 func (user User) Validate() error {
-	if user.Version != 1 || !validUsername.MatchString(user.Username) {
+	if user.Version != 1 || ValidateUsername(user.Username) != nil {
 		return errors.New("Invalid user record")
 	}
 	return crypto.ValidateIdentity(user.Identity)
@@ -48,6 +58,9 @@ func (user User) ChangePassword(currentPassword, newPassword []byte) (User, erro
 	if err := ValidatePassword(newPassword); err != nil {
 		return User{}, err
 	}
+	if err := validatePasswordDifference(currentPassword, newPassword); err != nil {
+		return User{}, err
+	}
 	if err := user.Validate(); err != nil {
 		return User{}, err
 	}
@@ -57,4 +70,11 @@ func (user User) ChangePassword(currentPassword, newPassword []byte) (User, erro
 	}
 	user.Identity = identity
 	return user, nil
+}
+
+// Fingerprint changes whenever the password-encrypted account record changes.
+// User contains only JSON-serializable fields; passkey sidecars are excluded.
+func (user User) Fingerprint() [sha256.Size]byte {
+	data, _ := json.Marshal(user)
+	return sha256.Sum256(data)
 }

@@ -4,8 +4,8 @@ import (
   "net/http"
 
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/internal/diagnostics"
-  "github.com/jarmo/secrets-web/session"
+  "github.com/jarmo/secrets-web/v3/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v3/session"
 )
 
 func Logout(active *session.UserSessions) gin.HandlerFunc {

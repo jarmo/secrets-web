@@ -2,7 +2,7 @@ package cli
 
 import (
   "github.com/docopt/docopt-go"
-  "github.com/jarmo/secrets-web/cli/command"
+  "github.com/jarmo/secrets-web/v3/cli/command"
 )
 
 func Command(version string, args []string) command.Executable {

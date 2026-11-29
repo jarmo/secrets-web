@@ -5,7 +5,7 @@ import (
   "html/template"
   "io/ioutil"
 
-  "github.com/jarmo/secrets-web/generated"
+  "github.com/jarmo/secrets-web/v3/generated"
 )
 
 func Create() (*template.Template, error) {

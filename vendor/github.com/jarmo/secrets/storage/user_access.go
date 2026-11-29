@@ -2,24 +2,19 @@ package storage
 
 import (
 	"crypto/ecdh"
-	"encoding/json"
-	"os"
-	"strings"
 
 	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/user"
 )
 
-func ListUsers(vaultPath, usersDirectory string, password []byte) ([]crypto.VaultUser, error) {
-	shared, err := loadUserVault(vaultPath)
+// AssociateUsername grants an active account access using its public identity.
+// The acting key must already have access; the target's password is not needed.
+func AssociateUsername(vaultPath string, privateKey *ecdh.PrivateKey, usersDirectory, username string) error {
+	record, err := user.Load(usersDirectory, username)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	identities, err := loadNamedIdentities(usersDirectory)
-	if err != nil {
-		return nil, err
-	}
-	return crypto.ListSharedUsers(password, shared, identities)
+	return AssociateUserForUser(vaultPath, privateKey, record.Identity)
 }
 
 func ListUsersForUser(vaultPath, usersDirectory string, privateKey *ecdh.PrivateKey) ([]crypto.VaultUser, error) {
@@ -34,108 +29,24 @@ func ListUsersForUser(vaultPath, usersDirectory string, privateKey *ecdh.Private
 	return crypto.ListSharedUsersForUser(privateKey, shared, identities)
 }
 
-func RemoveUser(vaultPath, usersDirectory, username string, password []byte) error {
-	if err := requireVault(vaultPath); err != nil {
-		return err
-	}
-	fileLock, err := lock(vaultPath)
-	if err != nil {
-		return err
-	}
-	defer fileLock.Unlock()
-
-	shared, err := loadUserVault(vaultPath)
-	if err != nil {
-		return err
-	}
-	identities, err := loadNamedIdentities(usersDirectory)
-	if err != nil {
-		return err
-	}
-	updated, err := crypto.RemoveSharedIdentity(password, shared, username, identities)
-	if err != nil {
-		return err
-	}
-	return saveRotatedVault(vaultPath, updated)
-}
-
 func RemoveUserForUser(vaultPath, usersDirectory, username string, privateKey *ecdh.PrivateKey) error {
-	if err := requireVault(vaultPath); err != nil {
-		return err
-	}
-	fileLock, err := lock(vaultPath)
-	if err != nil {
-		return err
-	}
-	defer fileLock.Unlock()
-
-	shared, err := loadUserVault(vaultPath)
-	if err != nil {
-		return err
-	}
-	identities, err := loadNamedIdentities(usersDirectory)
-	if err != nil {
-		return err
-	}
-	updated, err := crypto.RemoveSharedIdentityForUser(privateKey, shared, username, identities)
-	if err != nil {
-		return err
-	}
-	return saveRotatedVault(vaultPath, updated)
-}
-
-func RemoveVaultPasswordForUser(vaultPath, usersDirectory string, privateKey *ecdh.PrivateKey) error {
-	if err := requireVault(vaultPath); err != nil {
-		return err
-	}
-	fileLock, err := lock(vaultPath)
-	if err != nil {
-		return err
-	}
-	defer fileLock.Unlock()
-
-	shared, err := loadUserVault(vaultPath)
-	if err != nil {
-		return err
-	}
-	identities, err := loadNamedIdentities(usersDirectory)
-	if err != nil {
-		return err
-	}
-	updated, err := crypto.RemoveSharedPasswordsForUser(privateKey, shared, identities)
-	if err != nil {
-		return err
-	}
-	return saveRotatedVault(vaultPath, updated)
+	return updateVault(vaultPath, func(shared crypto.Shared) (crypto.Shared, error) {
+		identities, err := loadNamedIdentities(usersDirectory)
+		if err != nil {
+			return crypto.Shared{}, err
+		}
+		return crypto.RemoveSharedIdentityForUser(privateKey, shared, username, identities)
+	})
 }
 
 func loadNamedIdentities(directory string) ([]crypto.NamedIdentity, error) {
-	entries, err := os.ReadDir(directory)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+	accounts, err := user.LoadAll(directory)
 	if err != nil {
 		return nil, err
 	}
-	identities := make([]crypto.NamedIdentity, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") || strings.HasSuffix(entry.Name(), ".pending.json") {
-			continue
-		}
-		username := strings.TrimSuffix(entry.Name(), ".json")
-		record, err := user.Load(directory, username)
-		if err != nil {
-			return nil, err
-		}
-		identities = append(identities, crypto.NamedIdentity{Username: username, Identity: record.Identity})
+	identities := make([]crypto.NamedIdentity, 0, len(accounts))
+	for _, account := range accounts {
+		identities = append(identities, crypto.NamedIdentity{Username: account.Username, Identity: account.Identity})
 	}
 	return identities, nil
-}
-
-func saveRotatedVault(path string, shared crypto.Shared) error {
-	data, err := json.MarshalIndent(shared, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeVaultFile(path, data)
 }

@@ -3,7 +3,7 @@ package handlers
 import (
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets/storage"
-  "github.com/jarmo/secrets-web/session"
+  "github.com/jarmo/secrets-web/v3/session"
 )
 
 func Create(c *gin.Context) {

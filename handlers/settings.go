@@ -6,11 +6,11 @@ import (
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v3/internal/diagnostics"
   "github.com/jarmo/secrets/user"
-  "github.com/jarmo/secrets-web/middleware"
-  "github.com/jarmo/secrets-web/session"
-  "github.com/jarmo/secrets-web/templates"
+  "github.com/jarmo/secrets-web/v3/middleware"
+  "github.com/jarmo/secrets-web/v3/session"
+  "github.com/jarmo/secrets-web/v3/templates"
 )
 
 func Settings(c *gin.Context) {

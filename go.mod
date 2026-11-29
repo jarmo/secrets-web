@@ -1,4 +1,4 @@
-module github.com/jarmo/secrets-web
+module github.com/jarmo/secrets-web/v3
 
 go 1.27
 
@@ -8,7 +8,7 @@ require (
 	github.com/gin-contrib/sessions v1.1.4
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-webauthn/webauthn v0.18.2
-	github.com/jarmo/secrets v0.0.0-20261128112833-1b02f8fc4fdc
+	github.com/jarmo/secrets v0.0.0-20261129151123-a22eb5f8ab6a
 	github.com/jessevdk/go-assets v0.0.0-20160921144138-4f4301a06e15
 	github.com/satori/go.uuid v1.2.0
 )

@@ -14,22 +14,11 @@ type NamedIdentity struct {
 
 type VaultUser struct {
 	Name          string
-	PasswordBased bool
 }
 
 type vaultRecipient struct {
-	user    SharedUser
 	name      string
 	publicKey *ecdh.PublicKey
-}
-
-func ListSharedUsers(password []byte, shared Shared, identities []NamedIdentity) ([]VaultUser, error) {
-	vaultKey, err := unlockShared(password, shared)
-	if err != nil {
-		return nil, err
-	}
-	defer wipeShared(vaultKey[:])
-	return listSharedUsers(&vaultKey, shared, identities)
 }
 
 func ListSharedUsersForUser(privateKey *ecdh.PrivateKey, shared Shared, identities []NamedIdentity) ([]VaultUser, error) {
@@ -51,18 +40,9 @@ func listSharedUsers(vaultKey *[32]byte, shared Shared, identities []NamedIdenti
 	}
 	users := make([]VaultUser, 0, len(recipients))
 	for _, recipient := range recipients {
-		users = append(users, VaultUser{Name: recipient.name, PasswordBased: !isIdentityUser(recipient.user)})
+		users = append(users, VaultUser{Name: recipient.name})
 	}
 	return users, nil
-}
-
-func RemoveSharedIdentity(password []byte, shared Shared, username string, identities []NamedIdentity) (Shared, error) {
-	vaultKey, err := unlockShared(password, shared)
-	if err != nil {
-		return Shared{}, err
-	}
-	defer wipeShared(vaultKey[:])
-	return removeSharedIdentity(&vaultKey, shared, username, identities)
 }
 
 func RemoveSharedIdentityForUser(privateKey *ecdh.PrivateKey, shared Shared, username string, identities []NamedIdentity) (Shared, error) {
@@ -82,7 +62,7 @@ func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, id
 	remaining := make([]vaultRecipient, 0, len(recipients))
 	found := false
 	for _, recipient := range recipients {
-		if isIdentityUser(recipient.user) && recipient.name == username {
+		if recipient.name == username {
 			found = true
 			continue
 		}
@@ -92,31 +72,6 @@ func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, id
 		return Shared{}, errors.New("User does not have access to this vault")
 	}
 	return rotateSharedRecipients(vaultKey, shared, remaining)
-}
-
-func RemoveSharedPasswordsForUser(privateKey *ecdh.PrivateKey, shared Shared, identities []NamedIdentity) (Shared, error) {
-	vaultKey, err := unlockIdentity(privateKey, shared)
-	if err != nil {
-		return Shared{}, err
-	}
-	defer wipeShared(vaultKey[:])
-	recipients, err := resolveVaultRecipients(&vaultKey, shared, identities)
-	if err != nil {
-		return Shared{}, err
-	}
-	remaining := make([]vaultRecipient, 0, len(recipients))
-	found := false
-	for _, recipient := range recipients {
-		if !isIdentityUser(recipient.user) {
-			found = true
-			continue
-		}
-		remaining = append(remaining, recipient)
-	}
-	if !found {
-		return Shared{}, errors.New("Vault has no password-based access to remove")
-	}
-	return rotateSharedRecipients(&vaultKey, shared, remaining)
 }
 
 func rotateSharedRecipients(vaultKey *[32]byte, shared Shared, recipients []vaultRecipient) (Shared, error) {
@@ -138,12 +93,7 @@ func rotateSharedRecipients(vaultKey *[32]byte, shared Shared, recipients []vaul
 		if err != nil {
 			return Shared{}, err
 		}
-		user := recipient.user
-		user.VaultKey = wrapped
-		if isIdentityUser(user) {
-			user.Name = identityUserName(newVaultKey, recipient.publicKey)
-		}
-		updated.Users = append(updated.Users, user)
+		updated.Users = append(updated.Users, SharedUser{Name: identityUserName(newVaultKey, recipient.publicKey), VaultKey: wrapped})
 	}
 	updated.Data, updated.Nonce, err = encryptSharedData(newVaultKey, secrets)
 	if err != nil {
@@ -172,21 +122,11 @@ func resolveVaultRecipients(vaultKey *[32]byte, shared Shared, identities []Name
 
 	recipients := make([]vaultRecipient, 0, len(shared.Users))
 	for _, user := range shared.Users {
-		if isIdentityUser(user) {
-			identity, found := known[user.Name]
-			if !found {
-				return nil, errors.New("Cannot resolve all vault users; no changes were made")
-			}
-			identity.user = user
-			recipients = append(recipients, identity)
-			continue
+		identity, found := known[user.Name]
+		if !found {
+			return nil, errors.New("Cannot resolve all vault users; no changes were made")
 		}
-		publicBytes, _ := base64.StdEncoding.DecodeString(user.PublicKey)
-		publicKey, err := ecdh.X25519().NewPublicKey(publicBytes)
-		if err != nil {
-			return nil, err
-		}
-		recipients = append(recipients, vaultRecipient{user: user, name: user.Name, publicKey: publicKey})
+		recipients = append(recipients, identity)
 	}
 	return recipients, nil
 }

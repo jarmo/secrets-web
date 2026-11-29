@@ -25,75 +25,33 @@ type Shared struct {
 
 type SharedUser struct {
 	Name       string
-	PublicKey  string
-	PrivateKey Encrypted
 	VaultKey   string
 }
 
+// ErrLegacyVault identifies vaults that must be migrated using CLI 7.x.
+var ErrLegacyVault = errors.New("Legacy vaults are no longer supported; migrate using the latest secrets-cli 7.x")
+
+// Older user-only v2 vaults contain empty PublicKey and PrivateKey fields.
+// Accept those placeholders, but reject actual password recipients rather than
+// silently discarding them (including in mixed user/password vaults).
+func (user *SharedUser) UnmarshalJSON(data []byte) error {
+	type recipient SharedUser
+	var wire struct {
+		recipient
+		PublicKey  string
+		PrivateKey Encrypted
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	if wire.PublicKey != "" || wire.PrivateKey.Data != "" || wire.PrivateKey.Nonce != "" || wire.PrivateKey.Salt != "" || len(wire.PrivateKey.Params) != 0 {
+		return ErrLegacyVault
+	}
+	*user = SharedUser(wire.recipient)
+	return nil
+}
+
 const maxSharedUsers = 16
-
-// EncryptShared creates a v2 vault with one password-protected user.
-func EncryptShared(password []byte, userName string, secrets []secret.Secret) (Shared, error) {
-	if len(password) == 0 {
-		return Shared{}, errors.New("A user password is required")
-	}
-	if strings.TrimSpace(userName) == "" || len(userName) > 64 {
-		return Shared{}, errors.New("A user name (up to 64 bytes) is required")
-	}
-
-	privateKey, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		return Shared{}, err
-	}
-	vaultKey := new([32]byte)
-	if _, err := rand.Read(vaultKey[:]); err != nil {
-		return Shared{}, err
-	}
-	defer wipeShared(vaultKey[:])
-
-	wrapped, err := wrapSharedKey(privateKey.PublicKey(), vaultKey)
-	if err != nil {
-		return Shared{}, err
-	}
-	privateBytes := privateKey.Bytes()
-	private, err := encryptSharedPrivateKey(password, privateBytes)
-	wipeShared(privateBytes)
-	if err != nil {
-		return Shared{}, err
-	}
-	data, nonce, err := encryptSharedData(vaultKey, secrets)
-	if err != nil {
-		return Shared{}, err
-	}
-	user := SharedUser{
-		Name:       userName,
-		PublicKey:  base64.StdEncoding.EncodeToString(privateKey.PublicKey().Bytes()),
-		PrivateKey: private,
-		VaultKey:   wrapped,
-	}
-	return Shared{Version: 2, Data: data, Nonce: nonce, Users: []SharedUser{user}}, nil
-}
-
-func DecryptShared(password []byte, shared Shared) ([]secret.Secret, error) {
-	vaultKey, err := unlockShared(password, shared)
-	if err != nil {
-		return nil, err
-	}
-	defer wipeShared(vaultKey[:])
-	return decryptSharedData(&vaultKey, shared)
-}
-
-func AssociateIdentity(password []byte, shared Shared, identity Identity) (Shared, error) {
-	vaultKey, err := unlockShared(password, shared)
-	if err != nil {
-		return Shared{}, err
-	}
-	defer wipeShared(vaultKey[:])
-	if _, err := decryptSharedData(&vaultKey, shared); err != nil {
-		return Shared{}, err
-	}
-	return addIdentity(shared, &vaultKey, identity)
-}
 
 func AssociateIdentityForUser(privateKey *ecdh.PrivateKey, shared Shared, identity Identity) (Shared, error) {
 	vaultKey, err := unlockIdentity(privateKey, shared)
@@ -126,12 +84,25 @@ func DecryptSharedForUser(privateKey *ecdh.PrivateKey, shared Shared) ([]secret.
 }
 
 func ReencryptSharedForUser(privateKey *ecdh.PrivateKey, shared Shared, secrets []secret.Secret) (Shared, error) {
+	return UpdateSharedForUser(privateKey, shared, func([]secret.Secret) ([]secret.Secret, error) {
+		return secrets, nil
+	})
+}
+
+// UpdateSharedForUser authenticates and decrypts the existing contents before
+// applying an update. The caller must serialize access to persistent storage.
+func UpdateSharedForUser(privateKey *ecdh.PrivateKey, shared Shared, update func([]secret.Secret) ([]secret.Secret, error)) (Shared, error) {
 	vaultKey, err := unlockIdentity(privateKey, shared)
 	if err != nil {
 		return Shared{}, err
 	}
 	defer wipeShared(vaultKey[:])
-	if _, err := decryptSharedData(&vaultKey, shared); err != nil {
+	secrets, err := decryptSharedData(&vaultKey, shared)
+	if err != nil {
+		return Shared{}, err
+	}
+	secrets, err = update(secrets)
+	if err != nil {
 		return Shared{}, err
 	}
 	shared.Data, shared.Nonce, err = encryptSharedData(&vaultKey, secrets)
@@ -179,9 +150,6 @@ func unlockIdentity(privateKey *ecdh.PrivateKey, shared Shared) ([32]byte, error
 		return [32]byte{}, err
 	}
 	for _, user := range shared.Users {
-		if !isIdentityUser(user) {
-			continue
-		}
 		vaultKey, err := unwrapSharedKey(privateKey, user.VaultKey)
 		if err != nil {
 			continue
@@ -192,30 +160,6 @@ func unlockIdentity(privateKey *ecdh.PrivateKey, shared Shared) ([32]byte, error
 		wipeShared(vaultKey[:])
 	}
 	return [32]byte{}, errors.New("User cannot access this vault")
-}
-
-func isIdentityUser(user SharedUser) bool {
-	return user.PublicKey == "" && strings.HasPrefix(user.Name, "user-")
-}
-
-// ReencryptShared retains user credentials when the vault contents change.
-func ReencryptShared(password []byte, shared Shared, secrets []secret.Secret) (Shared, error) {
-	vaultKey, err := unlockShared(password, shared)
-	if err != nil {
-		return Shared{}, err
-	}
-	defer wipeShared(vaultKey[:])
-	// Do not overwrite a damaged vault without authenticating its old contents.
-	if _, err := decryptSharedData(&vaultKey, shared); err != nil {
-		return Shared{}, err
-	}
-	data, nonce, err := encryptSharedData(&vaultKey, secrets)
-	if err != nil {
-		return Shared{}, err
-	}
-	shared.Data = data
-	shared.Nonce = nonce
-	return shared, nil
 }
 
 func encryptSharedData(key *[32]byte, secrets []secret.Secret) (string, string, error) {
@@ -360,27 +304,6 @@ func deriveSharedWrapKey(sharedSecret, ephemeralPublic, recipientPublic []byte) 
 	return key
 }
 
-func unlockShared(password []byte, shared Shared) ([32]byte, error) {
-	if err := validateShared(shared); err != nil {
-		return [32]byte{}, err
-	}
-	for _, user := range shared.Users {
-		if isIdentityUser(user) {
-			continue
-		}
-		privateKey, ok := decryptSharedPrivateKey(password, user.PrivateKey)
-		if !ok {
-			continue
-		}
-		publicKeyBytes, _ := base64.StdEncoding.DecodeString(user.PublicKey)
-		if !hmac.Equal(privateKey.PublicKey().Bytes(), publicKeyBytes) {
-			return [32]byte{}, errors.New("Invalid vault format: user public key does not match private key")
-		}
-		return unwrapSharedKey(privateKey, user.VaultKey)
-	}
-	return [32]byte{}, errors.New("Invalid vault password!")
-}
-
 func validateShared(shared Shared) error {
 	if shared.Version != 2 || len(shared.Users) == 0 || len(shared.Users) > maxSharedUsers {
 		return errors.New("Invalid vault format: unsupported version or user count")
@@ -403,19 +326,12 @@ func validateShared(shared Shared) error {
 		if err != nil || len(wrapped) != 32+24+32+secretbox.Overhead {
 			return errors.New("Invalid vault format: invalid wrapped vault key")
 		}
-		if isIdentityUser(user) {
-			identifier, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(user.Name, "user-"))
-			if err != nil || len(identifier) != 32 || user.PrivateKey.Data != "" || user.PrivateKey.Nonce != "" || user.PrivateKey.Salt != "" || len(user.PrivateKey.Params) != 0 {
-				return errors.New("Invalid vault format: invalid identity user")
-			}
-			continue
+		if !strings.HasPrefix(user.Name, "user-") {
+			return ErrLegacyVault
 		}
-		public, err := base64.StdEncoding.DecodeString(user.PublicKey)
-		if err != nil || len(public) != 32 {
-			return errors.New("Invalid vault format: invalid public key")
-		}
-		if err := validateEncryptedPrivateKey(user.PrivateKey); err != nil {
-			return fmt.Errorf("Invalid vault format: %w", err)
+		identifier, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(user.Name, "user-"))
+		if err != nil || len(identifier) != 32 {
+			return errors.New("Invalid vault format: invalid identity user")
 		}
 	}
 	return nil
