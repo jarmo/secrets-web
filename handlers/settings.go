@@ -35,16 +35,8 @@ func ChangeUserPassword(usersDirectory string, active *session.UserSessions) gin
       c.String(http.StatusBadRequest, "Current password is required")
       return
     }
-    if err := user.ValidatePassword([]byte(newPassword)); err != nil {
+    if err := user.ValidatePasswordChange([]byte(currentPassword), []byte(newPassword), []byte(confirmation)); err != nil {
       c.String(http.StatusBadRequest, err.Error())
-      return
-    }
-    if newPassword != confirmation {
-      c.String(http.StatusBadRequest, "Passwords do not match")
-      return
-    }
-    if currentPassword == newPassword {
-      c.String(http.StatusBadRequest, "Choose a different password")
       return
     }
 

@@ -59,14 +59,14 @@ func TestUserActivation(t *testing.T) {
   if result := submit("bob", code, password, password, ""); result.Code != http.StatusPreconditionFailed {
     t.Fatalf("Missing CSRF token: got status %d", result.Code)
   }
-  if result := submit("bob", code, password, "different-password", csrf[1]); result.Code != http.StatusBadRequest {
+  if result := submit("bob", code, password, "different-password", csrf[1]); result.Code != http.StatusBadRequest || !strings.Contains(result.Body.String(), user.ErrPasswordMismatch.Error()) {
     t.Fatalf("Password mismatch: got status %d", result.Code)
   }
   if _, err := user.Load(usersDirectory, "bob"); err == nil {
     t.Fatal("Account activated despite password mismatch")
   }
   for _, invalidPassword := range []string{"short", strings.Repeat("x", 1025)} {
-    if result := submit("bob", code, invalidPassword, invalidPassword, csrf[1]); result.Code != http.StatusBadRequest {
+    if result := submit("bob", code, invalidPassword, invalidPassword, csrf[1]); result.Code != http.StatusBadRequest || !strings.Contains(result.Body.String(), user.ErrInvalidPasswordLength.Error()) {
       t.Fatalf("Invalid password length: got status %d", result.Code)
     }
     if _, err := user.Load(usersDirectory, "bob"); err == nil {

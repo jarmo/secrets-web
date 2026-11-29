@@ -25,12 +25,7 @@ func Login(usersDirectory string, active *session.UserSessions) gin.HandlerFunc 
       return
     }
 
-    account, err := user.Load(usersDirectory, usernames[0])
-    if err != nil {
-      showLoginError(c)
-      return
-    }
-    privateKey, err := account.Unlock([]byte(passwords[0]))
+    account, privateKey, err := user.Authenticate(usersDirectory, usernames[0], []byte(passwords[0]))
     if err != nil {
       showLoginError(c)
       return

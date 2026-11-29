@@ -2,10 +2,13 @@ package router
 
 import (
   "net/http"
+  "net/http/httptest"
   "net/url"
   "os"
   "strings"
   "testing"
+
+  "github.com/jarmo/secrets/user"
 )
 
 func TestUserPasswordChange(t *testing.T) {
@@ -32,37 +35,37 @@ func TestUserPasswordChange(t *testing.T) {
     t.Fatal(err)
   }
 
-  change := func(current, next, confirmation string, csrf string) int {
+  change := func(current, next, confirmation string, csrf string) *httptest.ResponseRecorder {
     t.Helper()
     form := url.Values{
       "currentPassword": {current},
       "newPassword": {next},
       "confirmation": {confirmation},
     }
-    return fixture.send("POST", "/settings/password", form.Encode(), userCookie, csrf).Code
+    return fixture.send("POST", "/settings/password", form.Encode(), userCookie, csrf)
   }
 
-  if status := change(oldPassword, newPassword, newPassword, ""); status != http.StatusPreconditionFailed {
-    t.Fatalf("Change without CSRF allowed: %d", status)
+  if result := change(oldPassword, newPassword, newPassword, ""); result.Code != http.StatusPreconditionFailed {
+    t.Fatalf("Change without CSRF allowed: %d", result.Code)
   }
-  if status := change("incorrect password", newPassword, newPassword, csrfToken); status != http.StatusBadRequest {
-    t.Fatalf("Wrong current password accepted: %d", status)
+  if result := change("incorrect password", newPassword, newPassword, csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != "Unable to change password. Check the current password." {
+    t.Fatalf("Wrong current password accepted: %d", result.Code)
   }
-  if status := change(oldPassword, newPassword, "doesn't match", csrfToken); status != http.StatusBadRequest {
-    t.Fatalf("Mismatched confirmation accepted: %d", status)
+  if result := change(oldPassword, newPassword, "doesn't match", csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrPasswordMismatch.Error() {
+    t.Fatalf("Mismatched confirmation accepted: %d", result.Code)
   }
-  if status := change(oldPassword, "too short", "too short", csrfToken); status != http.StatusBadRequest {
-    t.Fatalf("Short new password accepted: %d", status)
+  if result := change(oldPassword, "too short", "too short", csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrInvalidPasswordLength.Error() {
+    t.Fatalf("Short new password accepted: %d", result.Code)
   }
-  if status := change(oldPassword, oldPassword, oldPassword, csrfToken); status != http.StatusBadRequest {
-    t.Fatalf("Unchanged password accepted: %d", status)
+  if result := change(oldPassword, oldPassword, oldPassword, csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrPasswordUnchanged.Error() {
+    t.Fatalf("Unchanged password accepted: %d", result.Code)
   }
   if result := fixture.send("GET", "/vaults", "", userCookie, ""); result.Code != http.StatusOK {
     t.Fatalf("Failed password change invalidated session: %d", result.Code)
   }
 
-  if status := change(oldPassword, newPassword, newPassword, csrfToken); status != http.StatusNoContent {
-    t.Fatalf("Password change: %d", status)
+  if result := change(oldPassword, newPassword, newPassword, csrfToken); result.Code != http.StatusNoContent {
+    t.Fatalf("Password change: %d", result.Code)
   }
   if result := fixture.send("GET", "/vaults", "", userCookie, ""); result.Code != http.StatusSeeOther {
     t.Fatalf("Session remained active after password change: %d", result.Code)

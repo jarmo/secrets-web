@@ -20,10 +20,10 @@ func TestUserLoginAndSessions(t *testing.T) {
 	if result := send("POST", "/login", credentials, csrfCookie, ""); result.Code != http.StatusPreconditionFailed {
 		t.Fatalf("Login without CSRF token: %d", result.Code)
 	}
-	if result := send("POST", "/login", url.Values{"username": {"bob"}, "password": {"wrong"}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusUnauthorized {
+	if result := send("POST", "/login", url.Values{"username": {"bob"}, "password": {"wrong"}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusUnauthorized || !strings.Contains(result.Body.String(), "Invalid username or password") {
 		t.Fatalf("Login with invalid password: %d", result.Code)
 	}
-	if result := send("POST", "/login", url.Values{"username": {"pending"}, "password": {userPassword}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusUnauthorized {
+	if result := send("POST", "/login", url.Values{"username": {"pending"}, "password": {userPassword}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusUnauthorized || !strings.Contains(result.Body.String(), "Invalid username or password") {
 		t.Fatalf("Pending user logged in: %d", result.Code)
 	}
 	if result := send("POST", "/login", url.Values{"username": {"bob"}, "password": {"vault-password"}}.Encode(), csrfCookie, csrfToken); result.Code != http.StatusUnauthorized {

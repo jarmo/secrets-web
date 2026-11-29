@@ -29,11 +29,7 @@ func Activate(usersDirectory string) gin.HandlerFunc {
       showActivation(c, http.StatusBadRequest, "All fields are required", false)
       return
     }
-    if password != confirmation {
-      showActivation(c, http.StatusBadRequest, "Passwords do not match", false)
-      return
-    }
-    if err := user.ValidatePassword([]byte(password)); err != nil {
+    if err := user.ValidatePasswordConfirmation([]byte(password), []byte(confirmation)); err != nil {
       showActivation(c, http.StatusBadRequest, err.Error(), false)
       return
     }
