@@ -2,13 +2,15 @@ document.addEventListener("toggle", function(event) {
   var panel = event.target
   if (!panel.matches || !panel.open) return
   var group = panel.matches("#add-secret, #secrets details.secret") ? "#add-secret[open], #secrets details.secret[open]" :
-    panel.matches("#add-passkey, #passkeys details.secret") ? "#add-passkey[open], #passkeys details.secret[open]" : null
+    panel.matches("#add-passkey, #passkeys details.secret") ? "#add-passkey[open], #passkeys details.secret[open]" :
+    panel.matches("details.settings-card") ? "details.settings-card[open]" : null
   if (!group) return
 
   document.querySelectorAll(group).forEach(function(other) {
     if (other !== panel) other.open = false
   })
 
+  if (panel.matches("details.settings-card")) return
   var firstField = panel.querySelector('input[name="name"]')
   if (firstField) firstField.focus({preventScroll: true})
 }, true)
