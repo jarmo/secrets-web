@@ -1,8 +1,11 @@
 document.addEventListener("toggle", function(event) {
   var panel = event.target
-  if (!panel.matches || !panel.matches("#add-secret, #secrets details.secret") || !panel.open) return
+  if (!panel.matches || !panel.open) return
+  var group = panel.matches("#add-secret, #secrets details.secret") ? "#add-secret[open], #secrets details.secret[open]" :
+    panel.matches("#add-passkey, #passkeys details.secret") ? "#add-passkey[open], #passkeys details.secret[open]" : null
+  if (!group) return
 
-  document.querySelectorAll("#add-secret[open], #secrets details.secret[open]").forEach(function(other) {
+  document.querySelectorAll(group).forEach(function(other) {
     if (other !== panel) other.open = false
   })
 
@@ -65,8 +68,8 @@ document.addEventListener("submit", function(event) {
 
 window.addEventListener("keydown", function(event) {
   if (event.key !== "Escape" || event.target.matches(".filter-input")) return
-  var panel = event.target.closest("#add-secret[open], #secrets details.secret[open]") ||
-    document.querySelector("#add-secret[open], #secrets details.secret[open]")
+  var selector = "#add-secret[open], #secrets details.secret[open], #passkey-settings[open] #add-passkey[open], #passkey-settings[open] #passkeys details.secret[open]"
+  var panel = event.target.closest(selector) || document.querySelector(selector)
   if (!panel) return
   event.preventDefault()
   event.stopImmediatePropagation()

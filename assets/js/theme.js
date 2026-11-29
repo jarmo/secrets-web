@@ -1,8 +1,29 @@
+// Browser presentation preferences stay local, never in authentication data.
+var Preferences = (function() {
+  var keys = {theme: "secrets-theme", auth: "secrets-auth-method"}
+
+  function valid(key, value) {
+    return key === "theme" && (value === "light" || value === "dark") || key === "auth" && (value === "password" || value === "passkey")
+  }
+
+  function get(key) {
+    try {
+      var value = localStorage.getItem(keys[key])
+      return valid(key, value) ? value : null
+    } catch (error) { return null }
+  }
+
+  function set(key, value) {
+    if (!valid(key, value)) return
+    try { localStorage.setItem(keys[key], value) } catch (error) {}
+  }
+
+  return {get: get, set: set}
+})();
+
 (function() {
-  var key = "secrets-theme"
-  var savedTheme = null
+  var savedTheme = Preferences.get("theme")
   var system = window.matchMedia("(prefers-color-scheme: dark)")
-  try { savedTheme = localStorage.getItem(key) } catch (error) {}
 
   function applyTheme(theme) {
     document.documentElement.dataset.activeTheme = theme
@@ -32,6 +53,6 @@
     var next = document.documentElement.dataset.activeTheme === "dark" ? "light" : "dark"
     savedTheme = next
     applyTheme(next)
-    try { localStorage.setItem(key, next) } catch (error) {}
+    Preferences.set("theme", next)
   })
 })()

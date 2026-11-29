@@ -7,6 +7,7 @@ import (
   "strconv"
 
   "github.com/jarmo/secrets-web/router"
+  "github.com/jarmo/secrets-web/passkeys"
   "github.com/jarmo/secrets/storage/path"
 )
 
@@ -19,6 +20,7 @@ type Serve struct {
   Pid string
   UsersDirectory string
   VaultsDirectory string
+  WebAuthnOrigin string
 }
 
 func (command Serve) Execute() {
@@ -39,8 +41,15 @@ func serveUntilExit(command Serve) error {
   if err != nil {
     return err
   }
-  router := router.Create(configurationPath, usersDirectory, command.VaultsDirectory, isProdMode)
   port := argumentOrDefault(command.Port, "9090")
+  if !isProdMode && command.WebAuthnOrigin != "" && command.WebAuthnOrigin != "http://localhost:"+port && !(port == "80" && command.WebAuthnOrigin == "http://localhost") {
+    return errors.New("Development WebAuthn origin must match the localhost server port")
+  }
+  passkeyService, err := passkeys.New(usersDirectory, command.WebAuthnOrigin, isProdMode)
+  if err != nil {
+    return err
+  }
+  router := router.CreateWithPasskeys(configurationPath, usersDirectory, command.VaultsDirectory, isProdMode, passkeyService)
 
   if command.Pid != "" {
     writePidToFile(command.Pid)

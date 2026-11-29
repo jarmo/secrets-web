@@ -342,8 +342,19 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
 
 /* Card headings */
 .settings-card { padding: 0; overflow: hidden; }
-.settings-card-header { padding: 1.2rem clamp(1.2rem, 3vw, 2rem); background: var(--surface-muted); border-bottom: 1px solid var(--border); }
+.settings-card-header { padding: 1.2rem clamp(1.2rem, 3vw, 2rem); }
 .settings-card-header h2 { margin: 0; }
+.passkey-settings .new-secret { width: fit-content; max-width: 100%; margin-left: auto; }
+.passkey-settings .new-secret[open] { width: 100%; }
+.passkey-settings .new-secret .form-actions { justify-content: flex-end; }
+.passkey-summary::after, .secret[open] > .passkey-summary::after { content: none; }
+.passkey-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; min-width: 0; }
+.passkey-date { color: var(--muted); font-size: .85rem; font-weight: 400; white-space: nowrap; }
+.passkey-delete-icon { flex: 0 0 auto; width: 20px; height: 20px; color: var(--danger); }
+.passkey-settings .delete-confirm-body { margin-top: 0; }
+.passkey-settings .delete-confirm-body .passkey-error { color: var(--danger); }
+.passkey-settings .delete-buttons { flex-direction: row; }
+.passkey-settings .delete-buttons .btn { width: auto; }
 .settings-card-body { padding: clamp(1.2rem, 3vw, 2rem); }
 .empty-state h2 { color: var(--text); margin-bottom: .5rem; }
 .empty-state p { margin: 0 auto; max-width: 35rem; }
@@ -383,6 +394,8 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
   .secret-actions > .btn { width: 100%; min-width: 0; }
   .delete-buttons { flex-direction: column; }
   .delete-buttons .btn, .form-actions .btn, .settings-card .btn { width: 100%; }
+  #verify-password .form-actions { flex-direction: column; }
+  #verify-password .form-actions .btn { flex: none; text-align: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -390,3 +403,26 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   #secrets > details::details-content, #add-secret::details-content { transition: none !important; }
 }
+
+/* Passkey controls and non-blocking recovery warning. */
+.field select {
+  display: block;
+  width: 100%;
+  padding: .65rem .8rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+}
+.passkey-settings { margin-top: 1.5rem; }
+.passkey-error { color: var(--danger); }
+.app-shell.auth-layout { width: 100%; margin: 0; }
+.password-reminder {
+  margin: 1rem auto;
+  padding: 1rem;
+  border: 2px solid var(--danger);
+  border-radius: .5rem;
+  background: var(--surface);
+}
+.password-reminder strong { color: var(--danger); }
+.password-reminder p { margin: .5rem 0; }

@@ -35,9 +35,11 @@ func CsrfProtection() gin.HandlerFunc {
     if request.Method != "HEAD" && request.Method != "GET" {
       token := CsrfToken(sessions.Default(c))
       if subtle.ConstantTimeCompare([]byte(token), []byte(c.GetHeader("X-Csrf-Token"))) != 1 {
+        _, passkeysEnabled := c.Get("passkeyStore")
         c.HTML(http.StatusPreconditionFailed, templates.Path("login"), gin.H{
           "csrfToken": token,
           "authPage": true,
+          "passkeysEnabled": passkeysEnabled,
         })
         c.AbortWithStatus(http.StatusPreconditionFailed)
         return

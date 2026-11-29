@@ -154,3 +154,10 @@ func TestCommand_ServeWithVaultsDirectory(t *testing.T) {
     t.Fatalf("Unexpected directories: %q, %q", parsedCommand.VaultsDirectory, parsedCommand.UsersDirectory)
   }
 }
+
+func TestCommandServeWithWebAuthnOrigin(t *testing.T) {
+  parsed := Command(version, []string{"serve", "--cert", "none", "--cert-priv-key", "none", "--webauthn-origin", "http://localhost:8080"}).(command.Serve)
+  if parsed.WebAuthnOrigin != "http://localhost:8080" {
+    t.Fatal("WebAuthn origin was not parsed")
+  }
+}

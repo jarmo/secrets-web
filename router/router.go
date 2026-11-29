@@ -9,6 +9,7 @@ import (
   "github.com/gin-contrib/secure"
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets-web/middleware"
+  "github.com/jarmo/secrets-web/passkeys"
   "github.com/jarmo/secrets-web/handlers"
   "github.com/jarmo/secrets-web/session"
   "github.com/jarmo/secrets-web/generated"
@@ -18,6 +19,10 @@ import (
 )
 
 func Create(configurationPath, usersDirectory, vaultsDirectory string, prodModeEnabled bool) *gin.Engine {
+  return CreateWithPasskeys(configurationPath, usersDirectory, vaultsDirectory, prodModeEnabled, nil)
+}
+
+func CreateWithPasskeys(configurationPath, usersDirectory, vaultsDirectory string, prodModeEnabled bool, passkeyService *passkeys.Service) *gin.Engine {
   if prodModeEnabled {
     gin.SetMode(gin.ReleaseMode)
   }
@@ -35,15 +40,21 @@ func Create(configurationPath, usersDirectory, vaultsDirectory string, prodModeE
   router.Use(session.CreateCookie(prodModeEnabled))
   router.Use(middleware.CacheControl())
   router.Use(middleware.RequestSize())
+  if passkeyService != nil {
+    router.Use(func(c *gin.Context) {
+      c.Set("passkeyStore", passkeyService.Store)
+      c.Next()
+    })
+  }
   router.Use(middleware.CsrfProtection())
   router.StaticFS("/public", generated.Assets)
   source := path.VaultSource{ConfigurationPath: configurationPath, Directory: vaultsDirectory}
-  initRoutes(router, source, usersDirectory, session.NewUserSessions(usersDirectory))
+  initRoutes(router, source, usersDirectory, session.NewUserSessions(usersDirectory), passkeyService)
 
   return router
 }
 
-func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory string, users *session.UserSessions) {
+func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory string, users *session.UserSessions, passkeyService *passkeys.Service) {
   authLimit := middleware.NewAuthLimiter()
   router.POST("/logout", handlers.Logout(users))
   router.GET("/session/status", func(c *gin.Context) {
@@ -74,8 +85,18 @@ func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory stri
     }
     c.Set("userSession", userSession)
   })
+  if passkeyService != nil {
+    userRoutes.POST("/settings/passkeys/begin", authLimit.Limit(), passkeyService.BeginRegistration)
+    userRoutes.POST("/settings/passkeys/register", authLimit.Limit(), passkeyService.FinishRegistration)
+    userRoutes.POST("/settings/passkeys/finish", authLimit.Limit(), passkeyService.FinishEnrollment)
+    userRoutes.POST("/settings/passkeys/remove", authLimit.Limit(), passkeyService.Remove(users))
+    userRoutes.GET("/verify-password", handlers.PasswordReminder)
+    userRoutes.POST("/verify-password", authLimit.Limit(), passkeyService.VerifyPassword)
+    router.POST("/login/passkey/begin", authLimit.Limit(), passkeyService.BeginLogin)
+    router.POST("/login/passkey/finish", authLimit.Limit(), passkeyService.FinishLogin(users))
+  }
   userRoutes.GET("/settings", handlers.VaultNavigation(source), handlers.Settings)
-  userRoutes.POST("/settings/password", handlers.ChangeUserPassword(usersDirectory, users))
+  userRoutes.POST("/settings/password", authLimit.Limit(), handlers.ChangeUserPassword(usersDirectory, users))
   userRoutes.GET("/vaults", handlers.VaultNavigation(source), handlers.Vaults())
   userVault := userRoutes.Group("/vaults/:vaultName", middleware.VaultAccess(source))
   userVault.GET("", handlers.VaultNavigation(source), handlers.Index)
@@ -99,6 +120,7 @@ func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory stri
     c.HTML(http.StatusUnauthorized, templates.Path("login"), gin.H{
       "csrfToken": middleware.CsrfToken(sessions.Default(c)),
       "authPage": true,
+      "passkeysEnabled": passkeyService != nil,
     })
   })
 }

@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/public/assets/css/bootstrap-reboot.min.css">
     <link rel="stylesheet" href="/public/assets/css/app.css">
     <link rel="icon" type="image/png" href="/public/assets/favicon.png">
+    <script src="/public/assets/js/passkeys.js" defer></script>
     <script src="/public/assets/js/app.js" defer></script>
     <script src="/public/assets/js/details.js" defer></script>
     <script src="/public/assets/js/auto_suggest.js" defer></script>
@@ -23,6 +24,13 @@
         <p class="page-description">Sign in to unlock your secrets.</p>
         {{ if .error }}<div class="toast toast-error" role="alert"><p>{{ .error }}</p></div>{{ end }}
         <form id="login" action="/login" method="post" autocomplete="off">
+          {{ if .passkeysEnabled }}
+          <div class="field">
+            <label for="auth-method">Authentication method</label>
+            <select id="auth-method"><option value="password">Password</option><option value="passkey">Passkey</option></select>
+          </div>
+          <p data-passkey-error class="passkey-error" role="alert" hidden></p>
+          {{ end }}
           <div class="field">
             <label for="username">Username</label>
             <input id="username" name="username" type="text" required autocomplete="off" autofocus>

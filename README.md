@@ -77,13 +77,38 @@ When upgrading from CLI 7.x or web 2.x, replace the old configuration and consol
 
 Use `secrets-web --help` for other options, including host, port and PID file. Check the installed version with `secrets-web --version`. Release builds use the Git tag; development builds show a commit identifier (and `-dirty` for uncommitted changes).
 
+## Passkeys
+
+Passkeys are optional. Enable them with a stable, trusted origin, for example:
+
+```sh
+secrets-web serve --cert cert.crt --cert-priv-key cert.key --webauthn-origin https://secrets.example.com
+```
+
+The origin must match the browser URL (including any non-default port). Passkeys require a compatible WebAuthn PRF authenticator, not just ordinary WebAuthn support. Fingerprint, facial recognition, device PIN and security keys are all possible depending on the browser and credential provider. Password login remains available if the device does not support PRF.
+
+Log in with your password and open Settings to add a named passkey. Confirm your current password to add or remove a passkey. Registration also verifies that the credential can unlock your account before saving it. The browser remembers the last successful login method and theme in local storage. These preferences are not sent to the server.
+
+After 30 days without successful password verification in web, passkey logins display a password verification page before showing vaults. Adding or removing a passkey with the correct password also restarts the 30-day period. Select Not now to continue without verification; the reminder returns at the next overdue passkey login. You are never locked out for ignoring the warning. Password changes still require the current password; passkeys cannot reset it. If you forget it, use your remaining passkey access to move secrets to another account while you can. Losing your password and all usable passkeys means permanent loss of account access. There are no recovery keys or administrator overrides.
+
+Passkey records live separately in `passkeys/` inside the effective user directory. They are not needed to recover using the CLI and your password. Removing the sidecar records removes the corresponding server-side passkey access, not the credentials held by your browser or device. Old records for destroyed accounts cannot unlock recreated accounts; remove orphaned records when no longer needed. Restoring old backups can restore revoked credentials; revocation cannot invalidate previously copied keys. Local account locks do not coordinate writes on separate synchronized machines.
+
+For local development, use an isolated test user and vault as described below, then run from the web repository:
+
+```sh
+make test
+go run -mod=vendor . serve --cert none --cert-priv-key none --port 8080 --webauthn-origin http://localhost:8080
+```
+
+Open exactly `http://localhost:8080` in a PRF-capable browser. Test password login, enrollment, logout, passkey login, verification, password-confirmed removal and password fallback. To test the reminder without waiting, stop the server and set `LastPasswordVerification` in the test account's passkey record to `2000-01-01T00:00:00Z`, then restart and log in with the passkey. Test remote devices with a trusted HTTPS certificate and a matching origin; the HTTP exception is for localhost development only.
+
 ## Legacy vaults
 
 Legacy password-only vaults are no longer supported. If you still use them, stay on the latest [secrets-cli 7.x](https://github.com/jarmo/secrets-cli/releases) and [secrets-web 2.x](https://github.com/jarmo/secrets-web/releases). Back up and migrate all legacy vaults to user-only access with CLI 7.x before upgrading to CLI 8.x or web 3.x. See the [7.x migration guide](https://github.com/jarmo/secrets-cli/blob/v7.1.1/README.md#migrating-legacy-vaults). Existing user-only version-2 vaults do not need migration.
 
 ## Backups
 
-Back up both vault files and the user directory. Losing all authorized users' passwords or identity data means permanently losing access to the vaults.
+Back up both vault files and user-account JSON files. Passkey sidecars are optional for password-based recovery. Losing every authorized user's usable unlock credentials or identity data means permanently losing access to the vaults.
 
 ## Development
 

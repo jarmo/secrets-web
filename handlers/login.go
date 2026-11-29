@@ -2,6 +2,7 @@ package handlers
 
 import (
   "net/http"
+  "time"
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
@@ -34,14 +35,26 @@ func Login(usersDirectory string, active *session.UserSessions) gin.HandlerFunc 
       showLoginError(c)
       return
     }
+    // Passkey storage is optional and must never prevent password recovery.
+    if value, enabled := c.Get("passkeyStore"); enabled {
+      store := value.(user.PasskeyStore)
+      if records, err := store.Load(account); err == nil && len(records.Keys) > 0 {
+        _ = store.Update(account, func(records *user.PasskeyRecords) error {
+          records.VerifyPassword(account, time.Now())
+          return nil
+        })
+      }
+    }
     c.Status(http.StatusNoContent)
   }
 }
 
 func showLoginError(c *gin.Context) {
+  _, passkeysEnabled := c.Get("passkeyStore")
   c.HTML(http.StatusUnauthorized, templates.Path("login"), gin.H{
     "error": "Invalid username or password",
     "authPage": true,
+    "passkeysEnabled": passkeysEnabled,
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),
   })
 }

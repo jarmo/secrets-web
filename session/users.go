@@ -6,7 +6,6 @@ import (
   "crypto/sha256"
   "crypto/subtle"
   "encoding/base64"
-  "encoding/json"
   "errors"
   "sync"
   "time"
@@ -18,6 +17,10 @@ import (
 
 type UserSession struct {
   Username string
+  PasswordReminder bool
+  passkeyOrigin string
+  passkeyID string
+  passkeyFingerprint [sha256.Size]byte
   PrivateKey *ecdh.PrivateKey
   identityFingerprint [sha256.Size]byte
   tabTokenHash [sha256.Size]byte
@@ -35,17 +38,29 @@ func NewUserSessions(usersDirectory string) *UserSessions {
 }
 
 func (store *UserSessions) Login(c *gin.Context, account user.User, privateKey *ecdh.PrivateKey) error {
+  return store.login(c, account, privateKey, "", user.Passkey{})
+}
+
+func (store *UserSessions) LoginWithPasskey(c *gin.Context, account user.User, privateKey *ecdh.PrivateKey, origin string, key user.Passkey) error {
+  if origin == "" || key.ID == "" {
+    return errors.New("Missing passkey identity")
+  }
+  return store.login(c, account, privateKey, origin, key)
+}
+
+func passkeyFingerprint(key user.Passkey) [sha256.Size]byte {
+  return sha256.Sum256(append(append([]byte(nil), key.Nonce...), key.EncryptedKey...))
+}
+
+func (store *UserSessions) login(c *gin.Context, account user.User, privateKey *ecdh.PrivateKey, origin string, key user.Passkey) error {
   if privateKey == nil {
     return errors.New("Missing user key")
   }
-  tokenHash, ok := tabTokenHash(c.GetHeader("X-Tab-Token"))
+  tokenHash, ok := TabTokenHash(c.GetHeader("X-Tab-Token"))
   if !ok {
     return errors.New("Missing or invalid tab authorization")
   }
-  fingerprint, err := userFingerprint(account)
-  if err != nil {
-    return err
-  }
+  fingerprint := account.Fingerprint()
   idBytes := make([]byte, 32)
   if _, err := rand.Read(idBytes); err != nil {
     return err
@@ -64,7 +79,7 @@ func (store *UserSessions) Login(c *gin.Context, account user.User, privateKey *
       delete(store.active, existingID)
     }
   }
-  store.active[id] = UserSession{Username: account.Username, PrivateKey: privateKey, identityFingerprint: fingerprint, tabTokenHash: tokenHash, expiresAt: now.Add(MaxAgeInSeconds * time.Second)}
+  store.active[id] = UserSession{Username: account.Username, PrivateKey: privateKey, identityFingerprint: fingerprint, passkeyOrigin: origin, passkeyID: key.ID, passkeyFingerprint: passkeyFingerprint(key), tabTokenHash: tokenHash, expiresAt: now.Add(MaxAgeInSeconds * time.Second)}
   store.mutex.Unlock()
   // Erase expired private keys even if the browser never contacts us again.
   store.scheduleCleanup(id, now.Add(MaxAgeInSeconds * time.Second))
@@ -115,7 +130,7 @@ func (store *UserSessions) current(c *gin.Context, renew bool) (UserSession, boo
   if !found {
     return UserSession{}, false
   }
-  tokenHash, valid := tabTokenHash(c.GetHeader("X-Tab-Token"))
+  tokenHash, valid := TabTokenHash(c.GetHeader("X-Tab-Token"))
   if !valid || subtle.ConstantTimeCompare(tokenHash[:], userSession.tabTokenHash[:]) != 1 {
     return UserSession{}, false
   }
@@ -131,12 +146,22 @@ func (store *UserSessions) current(c *gin.Context, renew bool) (UserSession, boo
     cookie.Save()
     return UserSession{}, false
   }
-  fingerprint, err := userFingerprint(account)
-  if err != nil || fingerprint != userSession.identityFingerprint {
+  if account.Fingerprint() != userSession.identityFingerprint {
     delete(store.active, id)
     cookie.Delete("userSession")
     cookie.Save()
     return UserSession{}, false
+  }
+  if userSession.passkeyID != "" {
+    records, err := (user.PasskeyStore{Directory: store.usersDirectory, Origin: userSession.passkeyOrigin}).Load(account)
+    key, found := records.Find(userSession.passkeyID)
+    if err != nil || !found || passkeyFingerprint(key) != userSession.passkeyFingerprint {
+      delete(store.active, id)
+      cookie.Delete("userSession")
+      cookie.Save()
+      return UserSession{}, false
+    }
+    userSession.PasswordReminder = records.PasswordReminder(account, now)
   }
   if renew {
     cookie.Set("userSession", id)
@@ -154,7 +179,7 @@ func (store *UserSessions) Logout(c *gin.Context) error {
   if id, ok := cookie.Get("userSession").(string); ok {
     store.mutex.Lock()
     if userSession, found := store.active[id]; found {
-      tokenHash, valid := tabTokenHash(c.GetHeader("X-Tab-Token"))
+      tokenHash, valid := TabTokenHash(c.GetHeader("X-Tab-Token"))
       if !valid || subtle.ConstantTimeCompare(tokenHash[:], userSession.tabTokenHash[:]) != 1 {
         store.mutex.Unlock()
         return errors.New("Invalid tab authorization")
@@ -171,7 +196,7 @@ func (store *UserSessions) Logout(c *gin.Context) error {
   return cookie.Save()
 }
 
-func tabTokenHash(value string) ([sha256.Size]byte, bool) {
+func TabTokenHash(value string) ([sha256.Size]byte, bool) {
   if len(value) != 43 {
     return [sha256.Size]byte{}, false
   }
@@ -180,12 +205,4 @@ func tabTokenHash(value string) ([sha256.Size]byte, bool) {
     return [sha256.Size]byte{}, false
   }
   return sha256.Sum256(decoded), true
-}
-
-func userFingerprint(account user.User) ([sha256.Size]byte, error) {
-  data, err := json.Marshal(account)
-  if err != nil {
-    return [sha256.Size]byte{}, err
-  }
-  return sha256.Sum256(data), nil
 }

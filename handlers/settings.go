@@ -2,6 +2,7 @@ package handlers
 
 import (
   "net/http"
+  "sort"
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
@@ -13,7 +14,27 @@ import (
 
 func Settings(c *gin.Context) {
   userSession := c.MustGet("userSession").(session.UserSession)
+  var keys []user.Passkey
+  var passkeyError bool
+  value, passkeysEnabled := c.Get("passkeyStore")
+  if passkeysEnabled {
+    store := value.(user.PasskeyStore)
+    account, err := user.Load(store.Directory, userSession.Username)
+    if err != nil {
+      passkeyError = true
+    } else if records, err := store.Load(account); err != nil {
+      passkeyError = true
+    } else {
+      keys = records.Keys
+      sort.SliceStable(keys, func(i, j int) bool {
+        return keys[i].CreatedAt.After(keys[j].CreatedAt)
+      })
+    }
+  }
   c.HTML(http.StatusOK, templates.Path("settings"), gin.H{
+    "passkeysEnabled": passkeysEnabled,
+    "passkeyError": passkeyError,
+    "passkeys": keys,
     "username": userSession.Username,
     "showVaultsLink": len(c.GetStringSlice("accessibleVaults")) > 1,
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),
