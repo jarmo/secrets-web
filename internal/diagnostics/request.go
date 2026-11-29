@@ -37,7 +37,14 @@ func Requests() gin.HandlerFunc {
 func requests(output *slog.Logger) gin.HandlerFunc {
   return func(c *gin.Context) {
     start := time.Now()
-    c.Next()
+    id, err := requestID(c.Request.Header)
+    if err != nil {
+      Reason(c, "request_id_generation_failed")
+      c.AbortWithStatus(http.StatusInternalServerError)
+    } else {
+      c.Header(requestIDHeader, id)
+      c.Next()
+    }
     status := c.Writer.Status()
     route := c.FullPath() // Registered route pattern, NOT the requested URL.
     if route == "" {
@@ -58,7 +65,7 @@ func requests(output *slog.Logger) gin.HandlerFunc {
     if route == "/" && method == "GET" && status == http.StatusUnauthorized && reason == "" {
       severity = slog.LevelDebug
     }
-    fields := []any{"method", method, "route", route, "status", status, "duration_ms", time.Since(start).Milliseconds()}
+    fields := []any{"request_id", id, "method", method, "route", route, "status", status, "duration_ms", time.Since(start).Milliseconds()}
     if reason != "" {
       fields = append(fields, "reason", reason)
     }
