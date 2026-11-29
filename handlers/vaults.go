@@ -1,7 +1,6 @@
 package handlers
 
 import (
-  "crypto/ecdh"
   "net/http"
   "net/url"
 
@@ -14,27 +13,17 @@ import (
   "github.com/jarmo/secrets-web/templates"
 )
 
-func accessibleVaults(source path.VaultSource, privateKey *ecdh.PrivateKey) ([]string, error) {
-  vaults, err := source.Vaults()
-  if err != nil {
-    return nil, err
-  }
-  accessible := make([]string, 0, len(vaults))
-  for _, vault := range vaults {
-    if err := storage.CanAccessForUser(vault.Path, privateKey); err == nil {
-      accessible = append(accessible, vault.Name)
-    }
-  }
-  return accessible, nil
-}
-
 func VaultNavigation(source path.VaultSource) gin.HandlerFunc {
   return func(c *gin.Context) {
     current := c.MustGet("userSession").(session.UserSession)
-    accessible, err := accessibleVaults(source, current.PrivateKey)
+    vaults, err := storage.AccessibleVaults(source, current.PrivateKey)
     if err != nil {
       c.AbortWithStatus(http.StatusInternalServerError)
       return
+    }
+    accessible := make([]string, 0, len(vaults))
+    for _, vault := range vaults {
+      accessible = append(accessible, vault.Name)
     }
     c.Set("accessibleVaults", accessible)
     c.Next()
