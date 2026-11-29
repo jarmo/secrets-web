@@ -4,11 +4,9 @@ import (
   "errors"
   "os"
   "io/ioutil"
-  "path/filepath"
   "strconv"
 
   "github.com/jarmo/secrets-web/router"
-  "github.com/jarmo/secrets/user"
   "github.com/jarmo/secrets/storage/path"
 )
 
@@ -58,45 +56,16 @@ func serveUntilExit(command Serve) error {
 }
 
 func resolveStoragePaths(configurationPath, usersDirectory, vaultsDirectory string) (string, string, error) {
-  if configurationPath != "" && usersDirectory != "" {
-    if _, err := path.UsersDirectory(configurationPath); err != nil {
-      return "", "", err
-    }
-    if _, err := (path.VaultSource{ConfigurationPath: configurationPath, Directory: vaultsDirectory}).Vaults(); err != nil {
-      return "", "", err
-    }
-    return configurationPath, usersDirectory, nil
+  configurationPath, err := path.ResolveConfigurationPath(configurationPath)
+  if err != nil {
+    return "", "", err
   }
-
-  configHome := os.Getenv("XDG_CONFIG_HOME")
-  if configHome == "" {
-    home := os.Getenv("HOME")
-    if home == "" {
-      home = os.Getenv("USERPROFILE")
-    }
-    if home == "" {
-      return "", "", errors.New("cannot determine secrets configuration directory")
-    }
-    configHome = filepath.Join(home, ".config")
-  }
-
-  secretsDirectory := filepath.Join(configHome, "secrets")
-  if configurationPath == "" {
-    configurationPath = filepath.Join(secretsDirectory, "config.json")
-  }
-  configured, err := path.UsersDirectory(configurationPath)
+  usersDirectory, err = path.ResolveUsersDirectory(configurationPath, usersDirectory)
   if err != nil {
     return "", "", err
   }
   if _, err := (path.VaultSource{ConfigurationPath: configurationPath, Directory: vaultsDirectory}).Vaults(); err != nil {
     return "", "", err
-  }
-  if usersDirectory == "" {
-    if configured != "" {
-      usersDirectory = configured
-    } else {
-      usersDirectory = user.DefaultDirectory(secretsDirectory)
-    }
   }
   return configurationPath, usersDirectory, nil
 }

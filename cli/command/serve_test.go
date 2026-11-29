@@ -179,3 +179,22 @@ func TestResolveStoragePathsWithVaultsOverride(t *testing.T) {
     t.Fatal("Accepted legacy configuration with both directory overrides")
   }
 }
+
+func TestResolveStoragePathsWithConfiguredDirectoriesWithoutHome(t *testing.T) {
+  t.Setenv("XDG_CONFIG_HOME", "")
+  t.Setenv("HOME", "")
+  t.Setenv("USERPROFILE", "")
+  configuration := filepath.Join(t.TempDir(), "config.json")
+  users, vaults := t.TempDir(), t.TempDir()
+  data, err := json.Marshal(map[string]string{"UsersDir": users, "VaultsDir": vaults})
+  if err != nil {
+    t.Fatal(err)
+  }
+  if err := os.WriteFile(configuration, data, 0600); err != nil {
+    t.Fatal(err)
+  }
+  configPath, usersDirectory, err := resolveStoragePaths(configuration, "", "")
+  if err != nil || configPath != configuration || usersDirectory != users {
+    t.Fatalf("Unexpected storage paths: %q, %q, %v", configPath, usersDirectory, err)
+  }
+}
