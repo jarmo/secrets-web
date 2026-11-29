@@ -9,6 +9,7 @@ import (
   "github.com/gin-contrib/secure"
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets-web/middleware"
+  "github.com/jarmo/secrets-web/internal/diagnostics"
   "github.com/jarmo/secrets-web/passkeys"
   "github.com/jarmo/secrets-web/handlers"
   "github.com/jarmo/secrets-web/session"
@@ -23,11 +24,10 @@ func Create(configurationPath, usersDirectory, vaultsDirectory string, prodModeE
 }
 
 func CreateWithPasskeys(configurationPath, usersDirectory, vaultsDirectory string, prodModeEnabled bool, passkeyService *passkeys.Service) *gin.Engine {
-  if prodModeEnabled {
-    gin.SetMode(gin.ReleaseMode)
-  }
-
-  router := gin.Default()
+  // Gin debug and default recovery logs can contain request URLs and headers.
+  gin.SetMode(gin.ReleaseMode)
+  router := gin.New()
+  router.Use(diagnostics.Requests(), diagnostics.Recovery())
 
   if prodModeEnabled {
     policy := secure.DefaultConfig()
@@ -60,16 +60,19 @@ func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory stri
   router.GET("/session/status", func(c *gin.Context) {
     userSession, ok := users.Inspect(c)
     if !ok {
+      diagnostics.ReasonIfUnset(c, "session_required")
       c.Status(401)
       return
     }
     if vaultName := c.Query("vault"); vaultName != "" {
       vaultPath, err := source.Get(vaultName)
       if err != nil {
+        diagnostics.Failure(c, "vault_resolution_failed", err)
         c.Status(403)
         return
       }
       if err := storage.CanAccessForUser(vaultPath, userSession.PrivateKey); err != nil {
+        diagnostics.Failure(c, "vault_access_failed", err)
         c.Status(403)
         return
       }
@@ -79,6 +82,7 @@ func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory stri
   userRoutes := router.Group("", func(c *gin.Context) {
     userSession, ok := users.Current(c)
     if !ok {
+      diagnostics.ReasonIfUnset(c, "session_required")
       c.Redirect(303, "/")
       c.Abort()
       return

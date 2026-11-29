@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jarmo/secrets-web/internal/diagnostics"
 )
 
 // ParseSecretForm checks parsing errors before a handler can accidentally save
@@ -19,10 +20,12 @@ func ParseSecretForm() gin.HandlerFunc {
 		case "multipart/form-data":
 			err = c.Request.ParseMultipartForm(1 << 20)
 		default:
+			diagnostics.Reason(c, "unsupported_secret_form_type")
 			c.AbortWithStatus(http.StatusUnsupportedMediaType)
 			return
 		}
 		if err != nil {
+			diagnostics.Reason(c, "invalid_secret_form")
 			status := http.StatusBadRequest
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {

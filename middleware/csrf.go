@@ -6,6 +6,7 @@ import (
   "crypto/subtle"
 
   "github.com/gin-gonic/gin"
+  "github.com/jarmo/secrets-web/internal/diagnostics"
   "github.com/gin-contrib/sessions"
   "github.com/jarmo/secrets/crypto"
   "github.com/jarmo/secrets-web/templates"
@@ -35,6 +36,7 @@ func CsrfProtection() gin.HandlerFunc {
     if request.Method != "HEAD" && request.Method != "GET" {
       token := CsrfToken(sessions.Default(c))
       if subtle.ConstantTimeCompare([]byte(token), []byte(c.GetHeader("X-Csrf-Token"))) != 1 {
+        diagnostics.Reason(c, "csrf_rejected")
         _, passkeysEnabled := c.Get("passkeyStore")
         c.HTML(http.StatusPreconditionFailed, templates.Path("login"), gin.H{
           "csrfToken": token,

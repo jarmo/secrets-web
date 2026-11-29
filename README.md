@@ -77,6 +77,14 @@ When upgrading from CLI 7.x or web 2.x, replace the old configuration and consol
 
 Use `secrets-web --help` for other options, including host, port and PID file. Check the installed version with `secrets-web --version`. Release builds use the Git tag; development builds show a commit identifier (and `-dirty` for uncommitted changes).
 
+## Logging
+
+The server writes structured key/value diagnostics to stderr. By default, it logs startup, write requests, rejected requests and server errors. Use `--debug` to also log successful read requests (including session checks and static assets). For example, append `--debug` to your usual `secrets-web serve` command. Both modes use the same privacy restrictions.
+
+Request diagnostics use HTTP methods, registered route patterns (e.g. `/vaults/:vaultName/:id`), status codes, elapsed milliseconds and fixed reason codes. Authentication failures, passkey ceremony failures, session invalidation, CSRF rejection, rate limiting and storage failures have reason codes. Filesystem errors are classified when possible (e.g. `permission_denied`, `not_found`, `no_space`). Actual request URLs, query parameters, account and vault names, secret IDs, names and values, passwords, cookies, headers, keys, PRF results and raw error messages are not logged. Gin's default access and panic logs are replaced; dependency and HTTP transport diagnostics are reduced to fixed event names. Startup failures return a nonzero exit status and log the failing stage rather than dumping the error.
+
+Restrict access to the logs: timestamps, operation types and authentication outcomes can still reveal usage patterns. Reverse proxies, tunnels and external logging systems must be configured separately to avoid recording sensitive request data. The application does not create a log file; the service supervisor or shell can collect stderr.
+
 ## Passkeys
 
 Passkeys are optional. Enable them with a stable, trusted origin, for example:

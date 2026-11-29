@@ -3,10 +3,12 @@ package command
 import (
   "errors"
   "os"
+  "net/http"
   "io/ioutil"
   "strconv"
 
   "github.com/jarmo/secrets-web/router"
+  "github.com/jarmo/secrets-web/internal/diagnostics"
   "github.com/jarmo/secrets-web/passkeys"
   "github.com/jarmo/secrets/storage/path"
 )
@@ -21,26 +23,43 @@ type Serve struct {
   UsersDirectory string
   VaultsDirectory string
   WebAuthnOrigin string
+  Debug bool
 }
 
 func (command Serve) Execute() {
+  diagnostics.Configure(command.Debug)
+  defer func() {
+    if recover() != nil {
+      diagnostics.StartupFailure("startup_panic", nil)
+      os.Exit(1)
+    }
+  }()
   if err := serveUntilExit(command); err != nil {
-    panic(err)
+    os.Exit(1)
   }
 }
 
-func serveUntilExit(command Serve) error {
+func serveUntilExit(command Serve) (err error) {
+  stage := "tls_configuration"
+  defer func() {
+    if err != nil {
+      diagnostics.StartupFailure(stage, err)
+    }
+  }()
   isProdMode, err := useTLS(command.CertificatePath, command.CertificatePrivKeyPath)
   if err != nil {
     return err
   }
+  stage = "listener_configuration"
   if !isProdMode && command.Host != "" && command.Host != "localhost" && command.Host != "127.0.0.1" && command.Host != "::1" {
     return errors.New("HTTP development mode is restricted to localhost")
   }
+  stage = "storage_configuration"
   configurationPath, usersDirectory, err := resolveStoragePaths(command.ConfigurationPath, command.UsersDirectory, command.VaultsDirectory)
   if err != nil {
     return err
   }
+  stage = "webauthn_configuration"
   port := argumentOrDefault(command.Port, "9090")
   if !isProdMode && command.WebAuthnOrigin != "" && command.WebAuthnOrigin != "http://localhost:"+port && !(port == "80" && command.WebAuthnOrigin == "http://localhost") {
     return errors.New("Development WebAuthn origin must match the localhost server port")
@@ -52,14 +71,22 @@ func serveUntilExit(command Serve) error {
   router := router.CreateWithPasskeys(configurationPath, usersDirectory, command.VaultsDirectory, isProdMode, passkeyService)
 
   if command.Pid != "" {
-    writePidToFile(command.Pid)
+    stage = "pid_file"
+    if err := writePidToFile(command.Pid); err != nil {
+      return err
+    }
   }
 
+  stage = "listen"
+  server := &http.Server{Handler: router.Handler(), ErrorLog: diagnostics.HTTPErrorLog()}
+  diagnostics.Starting(isProdMode, passkeyService != nil)
   if isProdMode {
     host := argumentOrDefault(command.Host, "0.0.0.0")
-    return router.RunTLS(host + ":" + port, command.CertificatePath, command.CertificatePrivKeyPath)
+    server.Addr = host + ":" + port
+    return server.ListenAndServeTLS(command.CertificatePath, command.CertificatePrivKeyPath)
   } else {
-    return router.Run("localhost:" + port)
+    server.Addr = "localhost:" + port
+    return server.ListenAndServe()
   }
 
 }
@@ -79,10 +106,8 @@ func resolveStoragePaths(configurationPath, usersDirectory, vaultsDirectory stri
   return configurationPath, usersDirectory, nil
 }
 
-func writePidToFile(path string) {
-  if err := ioutil.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0644); err != nil {
-    panic(err)
-  }
+func writePidToFile(path string) error {
+  return ioutil.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0644)
 }
 
 func argumentOrDefault(argument, defaultArgument string) string {

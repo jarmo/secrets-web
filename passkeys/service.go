@@ -18,6 +18,7 @@ import (
   "time"
 
   "github.com/gin-gonic/gin"
+  "github.com/jarmo/secrets-web/internal/diagnostics"
   "github.com/go-webauthn/webauthn/protocol"
   "github.com/go-webauthn/webauthn/webauthn"
   "github.com/jarmo/secrets-web/session"
@@ -148,10 +149,12 @@ func (s *Service) consume(c *gin.Context, id, kind string) (ceremony, error) {
 func (s *Service) decode(c *gin.Context) (request, bool) {
   var body request
   if c.GetHeader("Origin") != s.Store.Origin {
+    diagnostics.Reason(c, "passkey_origin_rejected")
     c.String(http.StatusForbidden, "Invalid origin")
     return body, false
   }
   if _, ok := binding(c); !ok {
+    diagnostics.Reason(c, "passkey_tab_authorization_failed")
     c.String(http.StatusBadRequest, "Missing tab authorization")
     return body, false
   }
@@ -159,17 +162,20 @@ func (s *Service) decode(c *gin.Context) (request, bool) {
   decoder := json.NewDecoder(c.Request.Body)
   decoder.DisallowUnknownFields()
   if err := decoder.Decode(&body); err != nil || decoder.Decode(new(any)) != io.EOF || len(body.Password) > 1024 || len(body.Username) > 64 || len(body.Name) > 128 || len(body.Challenge) > 43 || len(body.ID) > 1366 {
+    diagnostics.Reason(c, "invalid_passkey_request")
     c.String(http.StatusBadRequest, "Invalid passkey request")
     return body, false
   }
   return body, true
 }
 
-func fail(c *gin.Context) {
+func fail(c *gin.Context, reason string, err error) {
+  diagnostics.Failure(c, reason, err)
   c.String(http.StatusBadRequest, "Passkey operation failed. Check your password or try a compatible authenticator.")
 }
 
-func failLogin(c *gin.Context) {
+func failLogin(c *gin.Context, reason string, err error) {
+  diagnostics.Failure(c, reason, err)
   c.String(http.StatusBadRequest, "Unable to log in with a passkey. Check your username and use a registered passkey, or log in with your password to set one up in Settings.")
 }
 
@@ -224,22 +230,22 @@ func (s *Service) BeginRegistration(c *gin.Context) {
   }
   name := strings.TrimSpace(body.Name)
   if name == "" {
-    fail(c)
+    fail(c, "passkey_name_required", nil)
     return
   }
   account, _, err := s.currentAccount(c, body.Password)
   if err != nil {
-    fail(c)
+    fail(c, "password_confirmation_failed", err)
     return
   }
   records, err := s.Store.Load(account)
   if err != nil {
-    fail(c)
+    fail(c, "passkey_records_read_failed", err)
     return
   }
   u, err := s.adapter(account, records)
   if err != nil {
-    fail(c)
+    fail(c, "passkey_records_invalid", err)
     return
   }
   exclusions := make([]protocol.CredentialDescriptor, 0, len(u.credentials))
@@ -250,7 +256,7 @@ func (s *Service) BeginRegistration(c *gin.Context) {
     webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired, ResidentKey: protocol.ResidentKeyRequirementPreferred}),
     webauthn.WithExclusions(exclusions), webauthn.WithExtensions(webauthn.WithExtensionPRFSupport()))
   if err != nil || s.issue(c, account, "register", data, name, nil, options) != nil {
-    fail(c)
+    fail(c, "passkey_registration_begin_failed", err)
   }
 }
 
@@ -269,30 +275,31 @@ func (s *Service) FinishRegistration(c *gin.Context) {
   }
   entry, err := s.consume(c, body.Challenge, "register")
   if err != nil || c.MustGet("userSession").(session.UserSession).Username != entry.username {
-    fail(c)
+    fail(c, "passkey_challenge_invalid", err)
     return
   }
   account, err := s.checkAccount(entry)
   if err != nil {
-    fail(c)
+    fail(c, "passkey_account_changed", err)
     return
   }
   records, err := s.Store.Load(account)
   if err != nil {
-    fail(c)
+    fail(c, "passkey_records_read_failed", err)
     return
   }
   u, err := s.adapter(account, records)
   if err != nil {
-    fail(c)
+    fail(c, "passkey_records_invalid", err)
     return
   }
   credential, err := s.rp.FinishRegistration(u, entry.data, credentialRequest(body.Credential))
   if err != nil {
-    fail(c)
+    fail(c, "passkey_registration_rejected", err)
     return
   }
   if _, exists := records.Find(credentialID(credential)); exists {
+    diagnostics.Reason(c, "passkey_already_enrolled")
     c.String(http.StatusBadRequest, errPasskeyAlreadyEnrolled.Error())
     return
   }
@@ -300,7 +307,7 @@ func (s *Service) FinishRegistration(c *gin.Context) {
   // Do not persist enrollment until that assertion and password check pass.
   u.credentials = []webauthn.Credential{*credential}
   if err := s.beginAssertion(c, account, u, "enroll", entry.name, credential); err != nil {
-    fail(c)
+    fail(c, "passkey_enrollment_assertion_begin_failed", err)
   }
 }
 
@@ -343,38 +350,39 @@ func (s *Service) FinishEnrollment(c *gin.Context) {
   }
   entry, err := s.consume(c, body.Challenge, "enroll")
   if err != nil || entry.credential == nil || c.MustGet("userSession").(session.UserSession).Username != entry.username {
-    fail(c)
+    fail(c, "passkey_challenge_invalid", err)
     return
   }
   account, privateKey, err := s.currentAccount(c, body.Password)
   if err != nil || account.Fingerprint() != entry.fingerprint {
-    fail(c)
+    fail(c, "password_confirmation_or_account_changed", err)
     return
   }
   u := relyingUser{account: account, handle: s.Store.Handle(account), credentials: []webauthn.Credential{*entry.credential}}
   credential, err := s.rp.FinishLogin(u, entry.data, credentialRequest(body.Credential))
   if err != nil || credential.Authenticator.CloneWarning {
-    fail(c)
+    fail(c, "passkey_enrollment_assertion_rejected", err)
     return
   }
   prf, err := prfResult(body.Credential)
   if err != nil {
+    diagnostics.Reason(c, "passkey_prf_unavailable")
     c.String(http.StatusBadRequest, "This authenticator does not support PRF passwordless unlocking. Use another passkey or your password.")
     return
   }
   defer clear(prf)
   raw, err := json.Marshal(credential)
   if err != nil {
-    fail(c)
+    fail(c, "passkey_credential_encoding_failed", err)
     return
   }
   key, err := s.Store.NewPasskey(account, privateKey, credentialID(credential), entry.name, raw, prf)
   if err != nil {
-    fail(c)
+    fail(c, "passkey_wrap_failed", err)
     return
   }
   if _, err := s.Store.Unlock(account, key, prf); err != nil {
-    fail(c)
+    fail(c, "passkey_unlock_failed", err)
     return
   }
   err = s.Store.Update(account, func(records *user.PasskeyRecords) error {
@@ -386,11 +394,12 @@ func (s *Service) FinishEnrollment(c *gin.Context) {
     return nil
   })
   if errors.Is(err, errPasskeyAlreadyEnrolled) {
+    diagnostics.Reason(c, "passkey_already_enrolled")
     c.String(http.StatusBadRequest, errPasskeyAlreadyEnrolled.Error())
     return
   }
   if err != nil {
-    fail(c)
+    fail(c, "passkey_enrollment_save_failed", err)
     return
   }
   c.Status(http.StatusNoContent)
@@ -403,21 +412,25 @@ func (s *Service) BeginLogin(c *gin.Context) {
   }
   account, err := user.Load(s.Store.Directory, body.Username)
   if err != nil {
-    failLogin(c)
+    failLogin(c, "passkey_account_read_failed", err)
     return
   }
   records, err := s.Store.Load(account)
   if err != nil {
-    failLogin(c)
+    failLogin(c, "passkey_records_read_failed", err)
     return
   }
   u, err := s.adapter(account, records)
   if err != nil {
-    failLogin(c)
+    failLogin(c, "passkey_records_invalid", err)
+    return
+  }
+  if len(u.credentials) == 0 {
+    failLogin(c, "no_passkeys_enrolled", nil)
     return
   }
   if err := s.beginAssertion(c, account, u, "login", "", nil); err != nil {
-    failLogin(c)
+    failLogin(c, "passkey_login_begin_failed", err)
   }
 }
 
@@ -429,34 +442,38 @@ func (s *Service) FinishLogin(active *session.UserSessions) gin.HandlerFunc {
     }
     entry, err := s.consume(c, body.Challenge, "login")
     if err != nil {
-      failLogin(c)
+      failLogin(c, "passkey_challenge_invalid", err)
       return
     }
     account, err := s.checkAccount(entry)
     if err != nil {
-      failLogin(c)
+      failLogin(c, "passkey_account_changed", err)
       return
     }
     prf, err := prfResult(body.Credential)
     if err != nil {
-      failLogin(c)
+      failLogin(c, "passkey_prf_unavailable", err)
       return
     }
     defer clear(prf)
     var privateKey *ecdh.PrivateKey
     var used user.Passkey
+    failureReason := "passkey_login_update_failed"
     err = s.Store.Update(account, func(records *user.PasskeyRecords) error {
       // Re-read under the lock before signature verification and counter
       // update, so a removed credential cannot be resurrected by login.
       u, err := s.adapter(account, *records)
       if err != nil {
+        failureReason = "passkey_records_invalid"
         return err
       }
       credential, err := s.rp.FinishLogin(u, entry.data, credentialRequest(body.Credential))
       if err != nil {
+        failureReason = "passkey_assertion_rejected"
         return err
       }
       if credential.Authenticator.CloneWarning {
+        failureReason = "passkey_counter_regression"
         return errors.New("Authenticator counter regression")
       }
       for i, key := range records.Keys {
@@ -465,20 +482,22 @@ func (s *Service) FinishLogin(active *session.UserSessions) gin.HandlerFunc {
         }
         privateKey, err = s.Store.Unlock(account, key, prf)
         if err != nil {
+          failureReason = "passkey_unlock_failed"
           return err
         }
         records.Keys[i].Credential, err = json.Marshal(credential)
         used = records.Keys[i]
         return err
       }
+      failureReason = "passkey_revoked"
       return errors.New("Passkey removed")
     })
     if err != nil {
-      failLogin(c)
+      failLogin(c, failureReason, err)
       return
     }
     if err := active.LoginWithPasskey(c, account, privateKey, s.Store.Origin, used); err != nil {
-      failLogin(c)
+      failLogin(c, "session_creation_failed", err)
       return
     }
     c.Status(http.StatusNoContent)
@@ -493,7 +512,7 @@ func (s *Service) Remove(active *session.UserSessions) gin.HandlerFunc {
     }
     account, _, err := s.currentAccount(c, body.Password)
     if err != nil {
-      fail(c)
+      fail(c, "password_confirmation_failed", err)
       return
     }
     err = s.Store.Update(account, func(records *user.PasskeyRecords) error {
@@ -507,7 +526,7 @@ func (s *Service) Remove(active *session.UserSessions) gin.HandlerFunc {
       return errors.New("Passkey not found")
     })
     if err != nil {
-      fail(c)
+      fail(c, "passkey_removal_failed", err)
       return
     }
     // Only invalidate the session if its authentication credential is no
@@ -524,7 +543,7 @@ func (s *Service) VerifyPassword(c *gin.Context) {
   }
   account, _, err := s.currentAccount(c, body.Password)
   if err != nil {
-    fail(c)
+    fail(c, "password_confirmation_failed", err)
     return
   }
   err = s.Store.Update(account, func(records *user.PasskeyRecords) error {
@@ -535,7 +554,7 @@ func (s *Service) VerifyPassword(c *gin.Context) {
     return nil
   })
   if err != nil {
-    fail(c)
+    fail(c, "password_verification_record_failed", err)
     return
   }
   c.Status(http.StatusNoContent)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jarmo/secrets-web/internal/diagnostics"
 )
 
 // AuthLimiter bounds expensive password checks, including attempts made with
@@ -56,6 +57,7 @@ func (limiter *AuthLimiter) Limit() gin.HandlerFunc {
 			}
 			if !found && len(limiter.clients) >= authMaxClients {
 				limiter.mu.Unlock()
+				diagnostics.Reason(c, "auth_limiter_capacity")
 				c.AbortWithStatus(http.StatusTooManyRequests)
 				return
 			}
@@ -64,6 +66,7 @@ func (limiter *AuthLimiter) Limit() gin.HandlerFunc {
 		if entry.attempts >= limiter.maxAttempts {
 			retry := int(authWindowDuration.Seconds()-now.Sub(entry.start).Seconds()) + 1
 			limiter.mu.Unlock()
+			diagnostics.Reason(c, "auth_rate_limited")
 			c.Header("Retry-After", strconv.Itoa(retry))
 			c.AbortWithStatus(http.StatusTooManyRequests)
 			return
@@ -78,6 +81,7 @@ func (limiter *AuthLimiter) Limit() gin.HandlerFunc {
 			defer func() { <-limiter.active }()
 			c.Next()
 		default:
+			diagnostics.Reason(c, "auth_concurrency_limited")
 			c.Header("Retry-After", "1")
 			c.AbortWithStatus(http.StatusTooManyRequests)
 		}

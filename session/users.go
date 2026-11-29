@@ -12,6 +12,7 @@ import (
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
+  "github.com/jarmo/secrets-web/internal/diagnostics"
   "github.com/jarmo/secrets/user"
 )
 
@@ -128,25 +129,32 @@ func (store *UserSessions) current(c *gin.Context, renew bool) (UserSession, boo
   defer store.mutex.Unlock()
   userSession, found := store.active[id]
   if !found {
+    diagnostics.Reason(c, "session_not_found")
     return UserSession{}, false
   }
   tokenHash, valid := TabTokenHash(c.GetHeader("X-Tab-Token"))
   if !valid || subtle.ConstantTimeCompare(tokenHash[:], userSession.tabTokenHash[:]) != 1 {
+    if c.FullPath() != "/" {
+      diagnostics.Reason(c, "tab_authorization_failed")
+    }
     return UserSession{}, false
   }
   now := time.Now()
   if !now.Before(userSession.expiresAt) {
+    diagnostics.Reason(c, "session_expired")
     delete(store.active, id)
     return UserSession{}, false
   }
   account, err := user.Load(store.usersDirectory, userSession.Username)
   if err != nil {
+    diagnostics.Failure(c, "session_account_read_failed", err)
     delete(store.active, id)
     cookie.Delete("userSession")
     cookie.Save()
     return UserSession{}, false
   }
   if account.Fingerprint() != userSession.identityFingerprint {
+    diagnostics.Reason(c, "session_account_changed")
     delete(store.active, id)
     cookie.Delete("userSession")
     cookie.Save()
@@ -156,6 +164,11 @@ func (store *UserSessions) current(c *gin.Context, renew bool) (UserSession, boo
     records, err := (user.PasskeyStore{Directory: store.usersDirectory, Origin: userSession.passkeyOrigin}).Load(account)
     key, found := records.Find(userSession.passkeyID)
     if err != nil || !found || passkeyFingerprint(key) != userSession.passkeyFingerprint {
+      if err != nil {
+        diagnostics.Failure(c, "session_passkey_read_failed", err)
+      } else {
+        diagnostics.Reason(c, "session_passkey_revoked")
+      }
       delete(store.active, id)
       cookie.Delete("userSession")
       cookie.Save()
@@ -166,6 +179,7 @@ func (store *UserSessions) current(c *gin.Context, renew bool) (UserSession, boo
   if renew {
     cookie.Set("userSession", id)
     if err := cookie.Save(); err != nil {
+      diagnostics.Failure(c, "session_renewal_failed", err)
       return UserSession{}, false
     }
     userSession.expiresAt = now.Add(MaxAgeInSeconds * time.Second)

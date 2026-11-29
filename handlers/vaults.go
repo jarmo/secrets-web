@@ -6,6 +6,7 @@ import (
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
+  "github.com/jarmo/secrets-web/internal/diagnostics"
   "github.com/jarmo/secrets/storage"
   "github.com/jarmo/secrets/storage/path"
   "github.com/jarmo/secrets-web/middleware"
@@ -18,6 +19,7 @@ func VaultNavigation(source path.VaultSource) gin.HandlerFunc {
     current := c.MustGet("userSession").(session.UserSession)
     vaults, err := storage.AccessibleVaults(source, current.PrivateKey)
     if err != nil {
+      diagnostics.Failure(c, "vault_discovery_failed", err)
       c.AbortWithStatus(http.StatusInternalServerError)
       return
     }

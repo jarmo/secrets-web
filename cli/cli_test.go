@@ -161,3 +161,15 @@ func TestCommandServeWithWebAuthnOrigin(t *testing.T) {
     t.Fatal("WebAuthn origin was not parsed")
   }
 }
+
+func TestCommandServeDebugLogging(t *testing.T) {
+  for _, enabled := range []bool{false, true} {
+    args := []string{"serve", "--cert", "none", "--cert-priv-key", "none"}
+    if enabled {
+      args = append(args, "--debug")
+    }
+    if parsed := Command(version, args).(command.Serve); parsed.Debug != enabled {
+      t.Fatalf("Expected debug logging %v", enabled)
+    }
+  }
+}
