@@ -5,7 +5,6 @@ import (
   "net/url"
 
   "github.com/jarmo/secrets/secret"
-  "github.com/jarmo/secrets/storage"
 )
 
 type Vault struct {
@@ -17,9 +16,5 @@ type Vault struct {
 
 func (vault Vault) URL() string {
   return "/vaults/" + url.PathEscape(vault.Name)
-}
-
-func (vault Vault) Save(secrets []secret.Secret) error {
-  return storage.WriteForUser(vault.Path, vault.UserKey, secrets)
 }
 

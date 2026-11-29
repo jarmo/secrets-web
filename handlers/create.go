@@ -1,11 +1,9 @@
 package handlers
 
 import (
-  "net/http"
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets/vault"
+  "github.com/jarmo/secrets/storage"
   "github.com/jarmo/secrets-web/session"
-  "github.com/jarmo/secrets-web/redirect"
 )
 
 func Create(c *gin.Context) {
@@ -13,10 +11,6 @@ func Create(c *gin.Context) {
   value := c.PostForm("value")
   sessionVault := c.MustGet("session").(session.Vault)
 
-  _, newSecrets := vault.Add(sessionVault.Secrets, name, value)
-  if err := sessionVault.Save(newSecrets); err != nil {
-    c.Status(http.StatusInternalServerError)
-    return
-  }
-  redirect.WithMessage(c, sessionVault.URL(), "Added successfully")
+  _, err := storage.AddSecret(sessionVault.Path, sessionVault.UserKey, name, value)
+  finishMutation(c, sessionVault, err, "Added successfully")
 }
