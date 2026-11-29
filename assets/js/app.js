@@ -101,12 +101,8 @@ function App(csrfToken) {
     return showPage(path)
   }
 
-  function passkeyError(form, error) {
-    var message = form.querySelector("[data-passkey-error]")
-    if (message) {
-      message.hidden = false
-      message.textContent = error.name === "NotAllowedError" ? "Passkey cancelled or unavailable. Try again or use your password." : (error.message || "Passkey operation failed.")
-    }
+  function passkeyError(error) {
+    Toast.error(error.name === "NotAllowedError" ? "Passkey cancelled or unavailable. Try again or use your password." : (error.message || "Passkey operation failed."))
   }
 
   async function loginWithPasskey(form) {
@@ -119,7 +115,7 @@ function App(csrfToken) {
       await Passkeys.login(function(path, body) { return send(path, "POST", body, token) }, form.elements.username.value)
       await completeLogin(token, "passkey")
     } catch (error) {
-      passkeyError(form, error)
+      passkeyError(error)
     } finally {
       passkeyBusy = false
       button.disabled = false
@@ -150,7 +146,7 @@ function App(csrfToken) {
       var settings = document.getElementById("passkey-settings")
       if (settings) settings.open = true
     } catch (error) {
-      passkeyError(form, error)
+      passkeyError(error)
     } finally {
       password = ""
       passkeyBusy = false
@@ -250,11 +246,12 @@ function App(csrfToken) {
         location.replace(action === "/logout" || action === "/settings/password" ? "/" : "/vaults")
         return
       }
-      if (tabToken && response.status === 401) return location.replace("/")
+      if (tabToken && [401, 403, 404, 412].includes(response.status)) return location.replace("/")
       if (response.redirected && !tabToken) return location.assign(response.url)
       if (action === "/settings/password" && response.status === 400) {
         return response.text().then(function(message) { throw message })
       }
+      if (response.status === 429) throw "Too many attempts. Please try again in a minute."
       if (!response.ok && response.status !== 401) throw "Request failed! Please try again."
       return response.text().then(function(html) {
         if (tabToken && !container) {
@@ -269,8 +266,7 @@ function App(csrfToken) {
         }
       })
     }).catch(function(error) {
-      alert(error)
-      location.replace("/")
+      Toast.error(typeof error === "string" ? error : "Request failed! Please try again.")
     })
   }
 

@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/public/assets/css/bootstrap-reboot.min.css">
     <link rel="stylesheet" href="/public/assets/css/app.css">
     <link rel="icon" type="image/png" href="/public/assets/favicon.png">
+    <script src="/public/assets/js/toast.js" defer></script>
     <script src="/public/assets/js/activate.js" defer></script>
   </head>
   <body>
@@ -22,7 +23,7 @@
           <p class="auth-footer"><a href="/">Continue to login</a></p>
         {{ else }}
           <p class="page-description">Use the setup code provided by your administrator.</p>
-          {{ if .error }}<div class="toast toast-error" role="alert"><p>{{ .error }}</p></div>{{ end }}
+          {{ template "/templates/views/_toasts.tmpl" . }}
           <form id="activate" action="/activate" method="post" autocomplete="off">
             <div class="field">
               <label for="username">Username</label>

@@ -1,7 +1,6 @@
 {{ template "/templates/views/_nav.tmpl" . }}
 <main class="app-shell">
-  {{ if .error }}<div class="toast toast-error" role="alert"><p>{{ .error }}</p></div>{{ end }}
-  {{ if .message }}<div class="toast toast-success" role="status"><p>{{ .message }}</p></div>{{ end }}
+  {{ template "/templates/views/_toasts.tmpl" . }}
   <div class="vault-heading">
     <div class="page-heading vault-title">
       <p class="eyebrow">Encrypted vault</p>

@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/public/assets/css/app.css">
     <link rel="icon" type="image/png" href="/public/assets/favicon.png">
     <script src="/public/assets/js/passkeys.js" defer></script>
+    <script src="/public/assets/js/toast.js" defer></script>
     <script src="/public/assets/js/app.js" defer></script>
     <script src="/public/assets/js/details.js" defer></script>
     <script src="/public/assets/js/initialize_app.js" defer></script>
@@ -17,6 +18,7 @@
   <body>
     {{ template "/templates/views/_nav.tmpl" . }}
     <main class="app-shell">
+      {{ template "/templates/views/_toasts.tmpl" . }}
       <div class="page-heading">
         <p class="eyebrow">Account</p>
         <h1>Settings</h1>
@@ -40,20 +42,20 @@
           <div class="form-actions"><button type="submit" class="btn btn-primary">Change password</button></div>
         </form>
       </details>
-      {{ if .passkeysEnabled }}
+      {{ if and .passkeysEnabled .error }}
+      <section class="panel settings-card passkey-settings" aria-labelledby="passkeys-heading">
+        <div class="settings-card-header"><h2 id="passkeys-heading">Passkeys (unavailable)</h2></div>
+      </section>
+      {{ else if .passkeysEnabled }}
       <details id="passkey-settings" class="panel settings-card secret passkey-settings" aria-labelledby="passkeys-heading">
-        <summary class="secret-summary settings-card-header"><h2 id="passkeys-heading">Passkeys{{ if not .passkeyError }} ({{ len .passkeys }}){{ end }}</h2></summary>
+        <summary class="secret-summary settings-card-header"><h2 id="passkeys-heading">Passkeys ({{ len .passkeys }})</h2></summary>
         <div class="settings-card-body">
-          {{ if .passkeyError }}
-            <p class="passkey-error" role="alert">Unable to read passkey records. Password authentication remains available.</p>
-          {{ else }}
             <details id="add-passkey" class="new-secret">
               <summary>Add passkey</summary>
               <div class="new-secret-body">
                 <form action="/settings/passkeys/begin" method="post" data-passkey-action="enroll">
                   <div class="field"><label for="passkey-name">Passkey name</label><input id="passkey-name" name="name" maxlength="128" required placeholder="Laptop, phone or security key"></div>
                   <div class="field"><label for="passkey-password">Current password</label><input id="passkey-password" name="password" type="password" required autocomplete="current-password"></div>
-                  <p data-passkey-error class="passkey-error" role="alert" hidden></p>
                   <div class="form-actions"><button class="btn btn-primary" type="submit">Add passkey</button></div>
                 </form>
               </div>
@@ -77,7 +79,6 @@
                           <input type="hidden" name="id" value="{{ .ID }}">
                           <label class="sr-only" for="passkey-password-{{ .ID }}">Current password</label>
                           <input id="passkey-password-{{ .ID }}" type="password" name="password" required autocomplete="current-password">
-                          <p data-passkey-error class="passkey-error" role="alert" hidden></p>
                           <div class="delete-buttons"><button class="btn btn-danger" type="submit">Confirm delete</button></div>
                         </form>
                       </div>
@@ -88,7 +89,6 @@
             {{ else }}
               <div class="panel empty-state"><h2>No passkeys yet</h2><p>Use a compatible fingerprint, face, device PIN or security key to unlock your account. Your password remains necessary for CLI access, password changes, and passkey management.</p></div>
             {{ end }}
-          {{ end }}
         </div>
       </details>
       {{ end }}
