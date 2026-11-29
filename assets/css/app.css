@@ -305,9 +305,8 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
   color: var(--text);
 }
 .secret { box-shadow: none; transition: border-color .15s, transform .15s, background-color .15s; }
-.secret:has(> .secret-summary:hover), .secret:has(> .secret-summary:focus-visible) {
+.secret:not([open]):has(> .secret-summary:hover), .secret:not([open]):has(> .secret-summary:focus-visible) {
   border-color: var(--accent);
-  background: var(--accent-soft);
   transform: translateY(-1px);
 }
 .secret-summary:focus-visible { outline: none; }
