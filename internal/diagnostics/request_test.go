@@ -13,7 +13,6 @@ import (
 )
 
 func TestRequestDiagnosticsDoNotLeakRequestData(t *testing.T) {
-  gin.SetMode(gin.ReleaseMode)
   var output bytes.Buffer
   log := slog.New(slog.NewTextHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug}))
   router := gin.New()
@@ -61,7 +60,6 @@ func TestRequestDiagnosticsDoNotLeakRequestData(t *testing.T) {
 }
 
 func TestRequestLoggingLevels(t *testing.T) {
-  gin.SetMode(gin.ReleaseMode)
   var output bytes.Buffer
   router := gin.New()
   router.Use(requests(slog.New(slog.NewTextHandler(&output, nil))), Recovery())
@@ -82,7 +80,6 @@ func TestRequestLoggingLevels(t *testing.T) {
 }
 
 func TestRequestIDCorrelatesLogsAndResponses(t *testing.T) {
-  gin.SetMode(gin.ReleaseMode)
   var output bytes.Buffer
   router := gin.New()
   router.Use(requests(slog.New(slog.NewTextHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug}))), Recovery())

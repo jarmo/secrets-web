@@ -11,7 +11,6 @@ import (
 )
 
 func TestAuthLimiterIgnoresSpoofedForwardedIP(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.SetTrustedProxies(nil)
 	r.POST("/login", NewAuthLimiter().Limit(), func(c *gin.Context) {
@@ -40,7 +39,6 @@ func TestAuthLimiterIgnoresSpoofedForwardedIP(t *testing.T) {
 }
 
 func TestCacheControlNeverCachesDynamicURLs(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(CacheControl())
 	r.GET("/vaults/production/secrets", func(c *gin.Context) { c.Status(http.StatusOK) })
@@ -55,7 +53,6 @@ func TestCacheControlNeverCachesDynamicURLs(t *testing.T) {
 }
 
 func TestRequestSizeRejectsKnownOversizedBody(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(RequestSize())
 	r.POST("/secret", func(c *gin.Context) { c.Status(http.StatusNoContent) })
@@ -69,7 +66,6 @@ func TestRequestSizeRejectsKnownOversizedBody(t *testing.T) {
 }
 
 func TestSecretFormRejectsChunkedOversize(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(RequestSize())
 	r.POST("/secret", ParseSecretForm(), func(c *gin.Context) { c.Status(http.StatusNoContent) })

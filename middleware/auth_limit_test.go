@@ -46,7 +46,6 @@ func TestAuthLimiterPeerAndGlobalCapacity(t *testing.T) {
 }
 
 func TestTrustedProxySeparatesClientsAndGroupsIPv6(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.TrustedPlatform = ""
 	r.RemoteIPHeaders = []string{"X-Forwarded-For"}
