@@ -58,7 +58,7 @@ func requests(output *slog.Logger) gin.HandlerFunc {
       severity = slog.LevelError
     case reason != "" || status >= 400:
       severity = slog.LevelWarn
-    case method == "POST" || method == "PUT" || method == "DELETE" || method == "PATCH":
+    case (method == "POST" && route != "/vaults/:vaultName/secrets") || method == "PUT" || method == "DELETE" || method == "PATCH":
       severity = slog.LevelInfo
     }
     // The unauthenticated login page intentionally returns 401.

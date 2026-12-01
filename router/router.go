@@ -13,7 +13,7 @@ import (
   "github.com/jarmo/secrets-web/v3/passkeys"
   "github.com/jarmo/secrets-web/v3/handlers"
   "github.com/jarmo/secrets-web/v3/session"
-  "github.com/jarmo/secrets-web/v3/generated"
+  "github.com/jarmo/secrets-web/v3/assets"
   "github.com/jarmo/secrets-web/v3/templates"
   "github.com/jarmo/secrets/storage"
   "github.com/jarmo/secrets/storage/path"
@@ -55,7 +55,7 @@ func CreateWithPasskeys(configurationPath, usersDirectory, vaultsDirectory strin
     })
   }
   router.Use(middleware.CsrfProtection())
-  router.StaticFS("/public", generated.Assets)
+  router.StaticFS("/public/assets", http.FS(assets.Files))
   source := path.VaultSource{ConfigurationPath: configurationPath, Directory: vaultsDirectory}
   initRoutes(router, source, usersDirectory, session.NewUserSessions(usersDirectory), passkeyService)
 
@@ -112,7 +112,8 @@ func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory stri
   userRoutes.GET("/vaults", handlers.VaultNavigation(source), handlers.Vaults())
   userVault := userRoutes.Group("/vaults/:vaultName", middleware.VaultAccess(source))
   userVault.GET("", handlers.VaultNavigation(source), handlers.Index)
-  userVault.GET("/secrets", handlers.List)
+  userVault.POST("/secrets", handlers.List)
+  userVault.GET("/:id/value", handlers.SecretValue)
   userVault.POST("", middleware.ParseSecretForm(), handlers.Create)
   userVault.PUT("/:id", middleware.ParseSecretForm(), handlers.Edit)
   userVault.DELETE("/:id", handlers.Delete)

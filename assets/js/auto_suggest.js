@@ -1,7 +1,7 @@
 function AutoSuggest() {
   var search = defer(function(event) {
     var target = event.target
-    if (target.id === "filter") {
+    if (target.id === "filter" && target.isConnected) {
       var form = target.closest("form")
       form.querySelector("input[type='submit']").click()
     }

@@ -25,7 +25,7 @@
   </div>
   {{ if .secrets }}
   <div class="section-toolbar">
-    <form class="filter" action="{{ .vaultPath }}/secrets" method="GET" data-container="#secrets" role="search">
+    <form class="filter" action="{{ .vaultPath }}/secrets" method="POST" data-container="#secrets" role="search">
       <label for="filter" class="sr-only">Filter secrets</label>
       <input class="filter-input" id="filter" name="filter" type="search" autocomplete="off" placeholder="Filter secrets…" autofocus>
       <button type="button" class="filter-clear" tabindex="-1" data-clear-filter aria-label="Clear secrets filter" hidden>×</button>

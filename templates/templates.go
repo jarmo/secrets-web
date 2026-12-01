@@ -1,30 +1,27 @@
 package templates
 
 import (
-  "strings"
+  "embed"
   "html/template"
-  "io/ioutil"
-
-  "github.com/jarmo/secrets-web/v3/generated"
+  "path"
 )
+
+//go:embed views/*.tmpl
+var files embed.FS
 
 func Create() (*template.Template, error) {
   tmpl := template.New("")
-  for name, file := range generated.Assets.Files {
-    if file.IsDir() || !strings.HasSuffix(name, ".tmpl") {
-      continue
-    }
-    resource, err := generated.Assets.Open(name)
+  entries, err := files.ReadDir("views")
+  if err != nil {
+    return nil, err
+  }
+  for _, entry := range entries {
+    name := entry.Name()
+    content, err := files.ReadFile(path.Join("views", name))
     if err != nil {
       return nil, err
     }
-    content, err := ioutil.ReadAll(resource)
-    resource.Close()
-    if err != nil {
-      return nil, err
-    }
-    tmpl, err = tmpl.New(name).Parse(string(content))
-    if err != nil {
+    if _, err := tmpl.New("/templates/views/" + name).Parse(string(content)); err != nil {
       return nil, err
     }
   }

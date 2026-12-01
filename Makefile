@@ -12,14 +12,10 @@ all: clean vendor test linux freebsd openbsd darwin windows
 
 clean:
 	rm -rf bin/
-	rm -rf generated/assets.go
 
-vendor: assets
+vendor:
 	go mod tidy
 	go mod vendor
-
-assets:
-	go run -mod=mod script/generate_assets.go assets templates/views
 
 linux: vendor
 	GOOS=linux ${GO_BUILD} -o bin/linux_${GOARCH}/${BINARY}
@@ -54,4 +50,4 @@ release:
 	$(MAKE) all BUILD_VERSION=$(RELEASE_VERSION)
 	script/release.sh
 
-.PHONY: all clean vendor assets linux freebsd openbsd darwin windows test install dev dev_run release
+.PHONY: all clean vendor linux freebsd openbsd darwin windows test install dev dev_run release

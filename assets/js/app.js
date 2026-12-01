@@ -1,6 +1,8 @@
 function App(csrfToken) {
   var tabToken
   var passkeyBusy = false
+  var searchSequence = 0
+  var valueRequests = new WeakMap()
 
   this.initialize = function() {
     configureLogin()
@@ -8,28 +10,71 @@ function App(csrfToken) {
       if (event.target.id === "auth-method") updateLoginMethod(event.target.value)
     })
     document.addEventListener("submit", function(event) {
+      if (event.defaultPrevented) return
       event.preventDefault()
       var form = event.target
       var method = form.getAttribute("method").toUpperCase()
+
+      if (form.closest("[data-secret-value]") && method === "PUT" && form.elements.value.disabled) return
 
       if (form.id === "login") {
         login(form)
       } else if (form.dataset.passkeyAction) {
         managePasskey(form)
-      } else if (method === "GET") {
-        var openSingle = form.dataset.openSingle === "true"
-        delete form.dataset.openSingle
-        request(form.action + "?" + new URLSearchParams(new FormData(form)), "GET", undefined, form.dataset.container).then(function() {
-          if (!openSingle) return
-          var matches = document.querySelectorAll("#secrets .secret")
-          if (matches.length !== 1) return
-          matches[0].open = true
-          matches[0].querySelector("summary").focus()
-        })
+      } else if (form.matches(".filter[data-container]")) {
+        searchSecrets(form)
       } else {
         request(form.action, method, form.id === "logout" ? undefined : new FormData(form), form.dataset.container)
       }
     })
+
+    document.addEventListener("toggle", function(event) {
+      var panel = event.target
+      if (!panel.matches || !panel.matches("[data-secret-value]")) return
+      var value = panel.querySelector('textarea[name="value"]')
+      var save = panel.querySelector('button[form]')
+      var name = panel.querySelector('input[name="name"]')
+      var remove = panel.querySelector("[data-delete-toggle]")
+      if (!panel.open) {
+        valueRequests.delete(panel)
+        value.value = ""
+        value.disabled = true
+        value.placeholder = "Loading secret…"
+        name.disabled = true
+        save.disabled = true
+        remove.disabled = true
+        return
+      }
+      if (!tabToken || !value.disabled) return
+      var token = {}
+      valueRequests.set(panel, token)
+      send(panel.dataset.secretValue, "GET").then(function(response) {
+        if (!panel.isConnected || !panel.open || valueRequests.get(panel) !== token) return
+        if ([401, 403, 412].includes(response.status) || response.redirected) return location.replace("/")
+        if (!response.ok) throw new Error("Unable to load secret. Close and reopen it to retry.")
+        return response.json().then(function(secret) {
+          if (!tabToken || !panel.isConnected || !panel.open || valueRequests.get(panel) !== token) return
+          name.value = secret.name
+          name.disabled = false
+          panel.querySelector(".secret-name").textContent = secret.name
+          panel.querySelector(".delete-confirm-body strong").textContent = secret.name
+          var confirmName = panel.querySelector("[data-delete-name]")
+          confirmName.dataset.deleteName = secret.name
+          confirmName.setAttribute("aria-label", "Type " + secret.name + " to confirm deletion")
+          value.value = secret.value
+          value.placeholder = ""
+          value.disabled = false
+          save.disabled = false
+          remove.disabled = false
+          if (document.activeElement === panel.querySelector("summary")) name.focus({preventScroll: true})
+        })
+      }).catch(function() {
+        if (panel.isConnected && panel.open && valueRequests.get(panel) === token) {
+          value.placeholder = "Unable to load secret"
+          Toast.error("Unable to load secret. Close and reopen it to retry.")
+        }
+      })
+    }, true)
 
     document.addEventListener("click", function(event) {
       if (!tabToken || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -60,6 +105,34 @@ function App(csrfToken) {
     setInterval(checkAccount, 5000)
     document.addEventListener("visibilitychange", function() {
       if (!document.hidden) checkAccount()
+    })
+  }
+
+  function searchSecrets(form) {
+    var seq = ++searchSequence
+    var input = form.elements.filter
+    var filter = input.value
+    var target = document.querySelector(form.dataset.container)
+    var openSingle = form.dataset.openSingle === "true"
+    delete form.dataset.openSingle
+    function current() {
+      return tabToken && form.isConnected && target && target.isConnected && seq === searchSequence && input.value === filter
+    }
+    return send(form.action, "POST", new URLSearchParams(new FormData(form))).then(function(response) {
+      if (!current()) return
+      if (response.redirected || [401, 403, 404, 412].includes(response.status)) return location.replace("/")
+      if (!response.ok) throw new Error("Search failed")
+      return response.text().then(function(html) {
+        if (!current()) return
+        target.innerHTML = html
+        var matches = target.querySelectorAll(".secret")
+        if (openSingle && matches.length === 1) {
+          matches[0].open = true
+          matches[0].querySelector("summary").focus()
+        }
+      })
+    }).catch(function() {
+      if (current()) Toast.error("Search failed. Please try again.")
     })
   }
 

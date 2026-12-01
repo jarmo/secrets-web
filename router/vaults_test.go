@@ -28,7 +28,7 @@ func TestUserVaultAccessAndEditing(t *testing.T) {
 		t.Fatal("Vault listing revealed a restricted vault or its secrets")
 	}
 	vault := send("GET", "/vaults/production", "", sessionCookie, "")
-	if vault.Code != http.StatusOK || !strings.Contains(vault.Body.String(), "API token") || !strings.Contains(vault.Body.String(), "private value") {
+	if vault.Code != http.StatusOK || !strings.Contains(vault.Body.String(), "API token") || strings.Contains(vault.Body.String(), "private value") {
 		t.Fatalf("Shared vault: %d, %s", vault.Code, vault.Body.String())
 	}
 	development := send("GET", "/vaults/development", "", sessionCookie, "")
@@ -44,7 +44,7 @@ func TestUserVaultAccessAndEditing(t *testing.T) {
 		strings.Contains(vault.Body.String(), `action="/secrets"`) {
 		t.Fatal("User vault did not reuse the secret editor with vault-scoped actions")
 	}
-	filtered := send("GET", "/vaults/production/secrets?filter=missing", "", sessionCookie, "")
+	filtered := send("POST", "/vaults/production/secrets", "filter=missing", sessionCookie, csrfToken)
 	if filtered.Code != http.StatusOK || strings.Contains(filtered.Body.String(), "API token") {
 		t.Fatalf("User filter: %d, %s", filtered.Code, filtered.Body.String())
 	}

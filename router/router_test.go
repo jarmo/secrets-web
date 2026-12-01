@@ -4,6 +4,7 @@ import (
   "encoding/base64"
   "net/http"
   "net/http/httptest"
+  "net/url"
   "strings"
   "testing"
 
@@ -24,11 +25,44 @@ func TestRouterUserVaultCRUD(t *testing.T) {
     t.Fatal(err)
   }
   const path = "/vaults/production"
-  for _, filter := range []string{"second", "missing"} {
-    res := fixture.send("GET", path+"/secrets?filter="+filter, "", cookie, "")
-    if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "first-unique-value") || (strings.Contains(res.Body.String(), "second-unique-value") != (filter == "second")) {
-      t.Fatalf("Filter %s: %d %s", filter, res.Code, res.Body.String())
+  for _, filter := range []string{"second", "SECOND-UNIQUE-VALUE", second.Id.String(), "missing"} {
+    res := fixture.send("POST", path+"/secrets", url.Values{"filter": {filter}}.Encode(), cookie, csrf)
+    if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "first-unique-value") || strings.Contains(res.Body.String(), "second-unique-value") || (strings.Contains(res.Body.String(), ">second</span>") != (filter != "missing")) {
+      t.Fatalf("Unexpected search response: %d %s", res.Code, res.Body.String())
     }
+  }
+  page := fixture.send("GET", path, "", cookie, "")
+  if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "first-unique-value") || strings.Contains(page.Body.String(), "second-unique-value") {
+    t.Fatal("Initial page exposed values")
+  }
+  res := fixture.send("GET", path+"/"+second.Id.String()+"/value", "", cookie, "")
+  if res.Code != http.StatusOK || res.Header().Get("Cache-Control") != "no-store, max-age=0" || !strings.Contains(res.Body.String(), "second-unique-value") || strings.Contains(res.Body.String(), "first-unique-value") {
+    t.Fatal("Single value retrieval failed")
+  }
+  if res := fixture.send("GET", path+"/secrets?filter=second", "", cookie, ""); res.Code != http.StatusNotFound {
+    t.Fatal("Legacy GET search still enabled", res.Code)
+  }
+  if res := fixture.send("POST", path+"/secrets?filter=first", "filter=second", cookie, csrf); res.Code != http.StatusOK || strings.Contains(res.Body.String(), ">first</span>") || !strings.Contains(res.Body.String(), ">second</span>") {
+    t.Fatal("Query parameter affected search", res.Code)
+  }
+  if res := fixture.send("POST", path+"/secrets", "filter=second", cookie, ""); res.Code != http.StatusPreconditionFailed {
+    t.Fatal("Search missing CSRF accepted", res.Code)
+  }
+  if res := fixture.send("GET", "/vaults/private/"+second.Id.String()+"/value", "", cookie, ""); res.Code != http.StatusNotFound {
+    t.Fatal("Unauthorized vault value", res.Code)
+  }
+  req := httptest.NewRequest("GET", path+"/"+second.Id.String()+"/value", nil)
+  req.Header.Set("Cookie", cookie)
+  noTab := httptest.NewRecorder()
+  fixture.router.ServeHTTP(noTab, req)
+  if noTab.Code == http.StatusOK || strings.Contains(noTab.Body.String(), "second-unique-value") {
+    t.Fatal("Missing tab token exposed value")
+  }
+  if res := fixture.send("GET", path+"/not-a-uuid/value", "", cookie, ""); res.Code != http.StatusBadRequest {
+    t.Fatal("Invalid value UUID", res.Code)
+  }
+  if res := fixture.send("GET", path+"/00000000-0000-0000-0000-000000000000/value", "", cookie, ""); res.Code != http.StatusNotFound {
+    t.Fatal("Missing value UUID", res.Code)
   }
   for _, token := range []string{"", "invalid"} {
     if res := fixture.send("POST", path, "name=new&value=value", cookie, token); res.Code != http.StatusPreconditionFailed {
@@ -82,4 +116,16 @@ func TestProductionHSTSAndNoForwardedTLSOverride(t *testing.T) {
  res = httptest.NewRecorder()
  r.ServeHTTP(res,req)
  if res.Code != http.StatusMovedPermanently { t.Fatal("Forwarded header bypassed TLS",res.Code) }
+}
+
+func TestEmbeddedPublicAssetsExcludeTemplates(t *testing.T) {
+  fixture := newUserWebTestFixture(t)
+  res := fixture.send("GET", "/public/assets/js/app.js", "", "", "")
+  if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "searchSecrets") || res.Header().Get("Cache-Control") != "no-cache" {
+    t.Fatal("Missing or stale asset", res.Code)
+  }
+  res = fixture.send("GET", "/public/templates/views/login.tmpl", "", "", "")
+  if res.Code != http.StatusNotFound {
+    t.Fatal("Template exposed as public asset", res.Code)
+  }
 }

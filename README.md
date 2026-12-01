@@ -128,13 +128,25 @@ Open exactly `http://localhost:8080` in a PRF-capable browser. Test password log
 
 Legacy password-only vaults are no longer supported. If you still use them, stay on the latest [secrets-cli 7.x](https://github.com/jarmo/secrets-cli/releases) and [secrets-web 2.x](https://github.com/jarmo/secrets-web/releases). Back up and migrate all legacy vaults to user-only access with CLI 7.x before upgrading to CLI 8.x or web 3.x. See the [7.x migration guide](https://github.com/jarmo/secrets-cli/blob/v7.1.1/README.md#migrating-legacy-vaults). Existing user-only version-2 vaults do not need migration.
 
+## Security and credential recovery
+
+Search still matches secret names, values and exact IDs, but sends the search term in a CSRF-protected POST body instead of the URL. The vault page and search response include names and IDs only; opening a secret fetches its value individually using the existing authenticated tab and vault access checks. Closing its editor clears the displayed value and discards unsaved edits. This reduces incidental exposure in HTML and browser history, not the access granted to an authenticated user: the server still decrypts vaults in memory, and browser scripts with the session's privileges can fetch individual secrets. Disable request/response body logging in proxies and monitoring systems. Reload old tabs after an upgrade to pick up the new browser code.
+
+A password change revokes sessions and passkeys but does not replace the identity private key. If that key, an old account file together with its password, or a usable passkey wrapper and PRF result may have leaked, use the [CLI credential compromise recovery procedure](https://github.com/jarmo/secrets-cli#credential-compromise-and-recovery). Rotate the actual exposed credentials at their issuing services. All vault members have equal privileges and can share or revoke access using the CLI; write access to accounts, vaults, synchronization peers and backups must be trusted. Version-2 vaults cannot detect malicious rollback.
+
+The server necessarily holds unlocked identity keys and plaintext secrets in process memory. Run under a dedicated least-privilege service account, protect process inspection and debugging interfaces, disable core dumps and use encrypted swap or disable swap where practical. Protect backups, logs, service configuration and TLS keys; keep the OS and Go runtime patched. Go strings and browser-managed memory cannot reliably be erased on demand.
+
+Passkey login is username-based and currently returns an allow-list of enrolled credential IDs and account-dependent PRF input before authentication. This permits account/passkey enumeration despite the existing rate limiter. Password timing mitigation does not eliminate every enumeration channel. Restrict network exposure if usernames are sensitive; do not treat passkey enrollment status as private. Discoverable-only login would require a compatibility and PRF migration design; existing passkeys are not changed by this update.
+
 ## Backups
 
 Back up both vault files and user-account JSON files. Passkey sidecars are optional for password-based recovery. Losing every authorized user's usable unlock credentials or identity data means permanently losing access to the vaults.
 
 ## Development
 
-Clone and test the project; the Makefile generates web assets automatically:
+GitHub Actions runs tests, `go vet` and `govulncheck` on pushes, pull requests and weekly. The library also runs race-detector tests. The workflow verifies the committed vendored dependency tree; when updating modules, run the usual `make` or `make test` and commit the regenerated vendor files. Dependabot proposes Go module and GitHub Actions updates; review them and regenerate vendor files if needed. CI has read-only repository permissions and does not publish releases.
+
+Clone and test the project; Go embeds public assets and HTML templates directly in the executable. No asset generator or generated Go source is required:
 
 ```sh
 git clone https://github.com/jarmo/secrets-web.git
@@ -171,3 +183,12 @@ make install
 
 Bump `VERSION` in `secrets-web.go`, commit the change, then run `make release`. The release script creates the GitHub tag automatically and fails if the tag already exists. Set `GITHUB_RELEASE_TOKEN` to a token with repository Contents write permission.
 
+### Release verification
+
+Release archives are accompanied by SHA-512 checksums. To check a downloaded archive, run the following command from the download directory, substituting the actual archive filename:
+
+```sh
+shasum -a 512 -c archive.zip.sha512
+```
+
+Checksums detect corruption but do not independently authenticate the publisher: an attacker able to replace both the archive and checksum can bypass this check. If you prefer not to trust prebuilt binaries, check out a trusted release tag or commit and build from source using the development instructions above. This still requires trusting the source, dependencies and build environment.

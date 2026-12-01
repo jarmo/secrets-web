@@ -23,14 +23,14 @@ func TestRequestDiagnosticsDoNotLeakRequestData(t *testing.T) {
     c.Status(http.StatusInternalServerError)
   })
   router.POST("/login", func(c *gin.Context) { panic("private-panic-value") })
-  router.GET("/vaults/:vaultName/secrets", func(c *gin.Context) { c.Status(200) })
+  router.POST("/vaults/:vaultName/secrets", func(c *gin.Context) { c.Status(200) })
   for _, tc := range []struct {
     method, path string
     status       int
   }{
     {"PUT", "/vaults/private-vault/private-id?filter=private-search", 500},
     {"POST", "/login", 500},
-    {"GET", "/vaults/private-vault/secrets", 200},
+    {"POST", "/vaults/private-vault/secrets", 200},
     {"PRIVATE-METHOD", "/private-unmatched", 404},
   } {
     req := httptest.NewRequest(tc.method, tc.path, strings.NewReader("private-body"))
@@ -66,15 +66,16 @@ func TestRequestLoggingLevels(t *testing.T) {
   router.GET("/", func(c *gin.Context) { c.Status(401) })
   router.GET("/session/status", func(c *gin.Context) { c.Status(204) })
   router.POST("/login", func(c *gin.Context) { c.Status(204) })
+  router.POST("/vaults/:vaultName/secrets", func(c *gin.Context) { c.Status(200) })
   router.DELETE("/vaults/:vaultName/:id", func(c *gin.Context) {
     Reason(c, "secret_not_found")
     c.Status(200)
   })
-  for _, tc := range []struct{ method, path string }{{"GET", "/"}, {"GET", "/session/status"}, {"POST", "/login"}, {"DELETE", "/vaults/a/b"}} {
+  for _, tc := range []struct{ method, path string }{{"GET", "/"}, {"GET", "/session/status"}, {"POST", "/login"}, {"POST", "/vaults/a/secrets"}, {"DELETE", "/vaults/a/b"}} {
     router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tc.method, tc.path, nil))
   }
   logs := output.String()
-  if strings.Contains(logs, "method=GET") || !strings.Contains(logs, "level=INFO") || !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "reason=secret_not_found") {
+  if strings.Contains(logs, "method=GET") || strings.Contains(logs, "route=/vaults/:vaultName/secrets") || !strings.Contains(logs, "level=INFO") || !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "reason=secret_not_found") {
     t.Fatalf("Unexpected log levels: %s", logs)
   }
 }

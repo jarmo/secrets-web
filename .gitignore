@@ -1,8 +1,6 @@
 /.DS_Store
 /bin
 /certs
-/assets.go
 /todo
-/generated
 /tmp
 /dist

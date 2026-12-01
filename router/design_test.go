@@ -17,7 +17,7 @@ func TestAccessibleSecretEditorAndThemeControls(t *testing.T) {
   }
   for _, markup := range []string{
     `<details id="add-secret"`,
-    `<details class="secret panel">`,
+    `<details class="secret panel" data-secret-value=`,
     `<summary class="secret-summary">`,
     `for="secret-add-name"`,
     `for="filter"`,

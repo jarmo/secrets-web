@@ -13,6 +13,8 @@ func CacheControl() gin.HandlerFunc {
     resourceExtension := filepath.Ext(c.Request.URL.Path)
     if !strings.HasPrefix(c.Request.URL.Path, "/public/") || !contains(excludedExtensions, resourceExtension) {
       c.Writer.Header().Set("Cache-Control", "no-store, max-age=0")
+    } else {
+      c.Writer.Header().Set("Cache-Control", "no-cache")
     }
   }
 }
