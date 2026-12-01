@@ -12,6 +12,7 @@ import (
   "encoding/json"
   "net/http"
   "net/http/httptest"
+  "net/url"
   "path/filepath"
   "strings"
   "testing"
@@ -181,7 +182,7 @@ func TestPasskeyEnrollmentLoginReminderAndRemoval(t *testing.T) {
   }
   service := enableTestPasskeys(t, fixture)
   csrfCookie, csrf := fixture.csrf()
-  userCookie := fixture.login(csrfCookie, csrf)
+  userCookie, sessionCSRF := fixture.loginWithCSRF(csrfCookie, csrf)
   if page := fixture.send("GET", "/settings", "", userCookie, ""); page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Add passkey") || !strings.Contains(page.Body.String(), "Passkeys (0)") || !strings.Contains(page.Body.String(), "No passkeys yet") || strings.Contains(page.Body.String(), `id="verify-password"`) {
     t.Fatal("Empty passkey settings are incorrect")
   }
@@ -189,7 +190,9 @@ func TestPasskeyEnrollmentLoginReminderAndRemoval(t *testing.T) {
     t.Fatal("Password login should not show a reminder")
   }
   post := func(path, cookie string, payload any, status int) *httptest.ResponseRecorder {
-    return postPasskey(t, fixture, path, cookie, csrf, fixture.tabToken, testPasskeyOrigin, payload, status)
+    token := sessionCSRF
+    if cookie == csrfCookie { token = csrf }
+    return postPasskey(t, fixture, path, cookie, token, fixture.tabToken, testPasskeyOrigin, payload, status)
   }
   post("/settings/passkeys/begin", userCookie, map[string]string{"name": "Laptop", "password": "wrong password"}, http.StatusBadRequest)
   auth := newTestAuthenticator(t)
@@ -231,6 +234,8 @@ func TestPasskeyEnrollmentLoginReminderAndRemoval(t *testing.T) {
   postPasskey(t, fixture, "/login/passkey/finish", csrfCookie, csrf, b64(bytes.Repeat([]byte{0x09}, 32)), testPasskeyOrigin, assertion, http.StatusBadRequest)
   response := post("/login/passkey/finish", csrfCookie, assertion, http.StatusNoContent)
   passkeyCookie := response.Header().Get("Set-Cookie")
+  sessionCSRF = response.Header().Get("X-Csrf-Token")
+  if sessionCSRF == "" || sessionCSRF == csrf { t.Fatal("Passkey login did not rotate CSRF") }
   post("/login/passkey/finish", csrfCookie, assertion, http.StatusBadRequest) // challenge cannot be replayed
   reminder := fixture.send("GET", "/verify-password", "", passkeyCookie, "")
   if reminder.Code != http.StatusOK || !strings.Contains(reminder.Body.String(), "Danger:") || !strings.Contains(reminder.Body.String(), "Not now") || strings.Contains(reminder.Body.String(), "API token") {
@@ -255,7 +260,7 @@ func TestPasskeyEnrollmentLoginReminderAndRemoval(t *testing.T) {
   if page := fixture.send("GET", "/verify-password", "", passkeyCookie, ""); page.Code != http.StatusSeeOther || page.Header().Get("Location") != "/vaults" {
     t.Fatal("Reminder did not clear after password verification")
   }
-  if result := fixture.send("POST", "/settings/password", "newPassword=some+other+password&confirmation=some+other+password", passkeyCookie, csrf); result.Code != http.StatusBadRequest {
+  if result := fixture.send("POST", "/settings/password", "newPassword=some+other+password&confirmation=some+other+password", passkeyCookie, sessionCSRF); result.Code != http.StatusBadRequest {
     t.Fatal("Passkey allowed password reset")
   }
   post("/settings/passkeys/remove", passkeyCookie, map[string]string{"password": "wrong", "id": records.Keys[0].ID}, http.StatusBadRequest)
@@ -281,9 +286,11 @@ func TestRemovePasskeyPreservesUnrelatedSession(t *testing.T) {
       fixture := newUserWebTestFixture(t)
       service := enableTestPasskeys(t, fixture)
       csrfCookie, csrf := fixture.csrf()
-      cookie := fixture.login(csrfCookie, csrf)
+      cookie, sessionCSRF := fixture.loginWithCSRF(csrfCookie, csrf)
       post := func(path, cookie string, payload any, status int) *httptest.ResponseRecorder {
-        return postPasskey(t, fixture, path, cookie, csrf, fixture.tabToken, testPasskeyOrigin, payload, status)
+        token := sessionCSRF
+    if cookie == csrfCookie { token = csrf }
+    return postPasskey(t, fixture, path, cookie, token, fixture.tabToken, testPasskeyOrigin, payload, status)
       }
       authenticators := []*testAuthenticator{newTestAuthenticator(t), newTestAuthenticator(t)}
       authenticators[1].id = bytes.Repeat([]byte{0x56}, 32)
@@ -297,6 +304,7 @@ func TestRemovePasskeyPreservesUnrelatedSession(t *testing.T) {
         auth := authenticators[0]
         response := post("/login/passkey/finish", csrfCookie, map[string]any{"challenge": challenge.Challenge, "credential": auth.assertion(t, challenge, testPasskeyOrigin, 0x05, auth.prf)}, http.StatusNoContent)
         cookie = response.Header().Get("Set-Cookie")
+        sessionCSRF = response.Header().Get("X-Csrf-Token")
       }
       removed := authenticators[1]
       // A pending assertion must not revive a removed credential.
@@ -379,4 +387,47 @@ func TestPasskeyOriginAndCSRF(t *testing.T) {
   postPasskey(t, fixture, "/login/passkey/begin", cookie, "", fixture.tabToken, testPasskeyOrigin, map[string]string{"username": "bob"}, http.StatusPreconditionFailed)
   postPasskey(t, fixture, "/login/passkey/begin", cookie, csrf, fixture.tabToken, "http://evil.example", map[string]string{"username": "bob"}, http.StatusForbidden)
   postPasskey(t, fixture, "/settings/passkeys/begin", cookie, csrf, fixture.tabToken, testPasskeyOrigin, map[string]string{"name": "Laptop", "password": fixture.userPassword}, http.StatusSeeOther)
+}
+
+func TestPasswordChangeRevokesPasskeyAndPendingAssertion(t *testing.T) {
+  for _, viaWeb := range []bool{false, true} {
+    name := "cli"
+    if viaWeb { name = "web" }
+    t.Run(name, func(t *testing.T) {
+      fixture := newUserWebTestFixture(t)
+      service := enableTestPasskeys(t, fixture)
+      preCookie, preCSRF := fixture.csrf()
+      cookie, csrf := fixture.loginWithCSRF(preCookie, preCSRF)
+      auth := newTestAuthenticator(t)
+      post := func(path, cookie, csrf string, payload any, status int) *httptest.ResponseRecorder {
+        return postPasskey(t, fixture, path, cookie, csrf, fixture.tabToken, testPasskeyOrigin, payload, status)
+      }
+      registration := parsePasskeyChallenge(t, post("/settings/passkeys/begin", cookie, csrf, map[string]string{"name":"Laptop", "password":fixture.userPassword}, http.StatusOK))
+      enrollment := parsePasskeyChallenge(t, post("/settings/passkeys/register", cookie, csrf, map[string]any{"challenge":registration.Challenge, "credential":auth.registration(t, registration)}, http.StatusOK))
+      post("/settings/passkeys/finish", cookie, csrf, map[string]any{"challenge":enrollment.Challenge, "password":fixture.userPassword, "credential":auth.assertion(t, enrollment, testPasskeyOrigin, 0x05, auth.prf)}, http.StatusNoContent)
+      pending := parsePasskeyChallenge(t, post("/login/passkey/begin", preCookie, preCSRF, map[string]string{"username":"bob"}, http.StatusOK))
+      const next = "replacement password 456"
+      if viaWeb {
+        form := url.Values{"currentPassword":{fixture.userPassword}, "newPassword":{next}, "confirmation":{next}}
+        if res := fixture.send("POST", "/settings/password", form.Encode(), cookie, csrf); res.Code != http.StatusNoContent { t.Fatalf("Change failed: %d", res.Code) }
+      } else if err := user.ChangePassword(fixture.usersDirectory, "bob", []byte(fixture.userPassword), []byte(next)); err != nil { t.Fatal(err) }
+      post("/login/passkey/finish", preCookie, preCSRF, map[string]any{"challenge":pending.Challenge, "credential":auth.assertion(t, pending, testPasskeyOrigin, 0x05, auth.prf)}, http.StatusBadRequest)
+      post("/login/passkey/begin", preCookie, preCSRF, map[string]string{"username":"bob"}, http.StatusBadRequest)
+      if result := fixture.send("GET", "/session/status", "", cookie, ""); result.Code != http.StatusUnauthorized { t.Fatal("Old session survived") }
+      form := url.Values{"username":{"bob"}, "password":{next}}
+      login := fixture.send("POST", "/login", form.Encode(), preCookie, preCSRF)
+      if login.Code != http.StatusNoContent { t.Fatal("New password failed") }
+      changed, err := user.Load(fixture.usersDirectory, "bob")
+      if err != nil { t.Fatal(err) }
+      if records, err := service.Store.Load(changed); err != nil || len(records.Keys) != 0 { t.Fatal("Old passkeys retained", err) }
+      // A new enrollment works and remains scoped to the new account record.
+      newCookie, newCSRF := login.Header().Get("Set-Cookie"), login.Header().Get("X-Csrf-Token")
+      auth = newTestAuthenticator(t)
+      registration = parsePasskeyChallenge(t, post("/settings/passkeys/begin", newCookie, newCSRF, map[string]string{"name":"New laptop", "password":next}, http.StatusOK))
+      enrollment = parsePasskeyChallenge(t, post("/settings/passkeys/register", newCookie, newCSRF, map[string]any{"challenge":registration.Challenge, "credential":auth.registration(t, registration)}, http.StatusOK))
+      post("/settings/passkeys/finish", newCookie, newCSRF, map[string]any{"challenge":enrollment.Challenge, "password":next, "credential":auth.assertion(t, enrollment, testPasskeyOrigin, 0x05, auth.prf)}, http.StatusNoContent)
+      challenge := parsePasskeyChallenge(t, post("/login/passkey/begin", preCookie, preCSRF, map[string]string{"username":"bob"}, http.StatusOK))
+      post("/login/passkey/finish", preCookie, preCSRF, map[string]any{"challenge":challenge.Challenge, "credential":auth.assertion(t, challenge, testPasskeyOrigin, 0x05, auth.prf)}, http.StatusNoContent)
+    })
+  }
 }

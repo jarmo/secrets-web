@@ -173,3 +173,8 @@ func TestCommandServeDebugLogging(t *testing.T) {
     }
   }
 }
+
+func TestTrustedProxyOption(t *testing.T) {
+ cmd := Command(version, []string{"serve", "--cert", "cert", "--cert-priv-key", "key", "--trusted-proxy", "127.0.0.1,192.0.2.0/24"}).(command.Serve)
+ if cmd.TrustedProxy != "127.0.0.1,192.0.2.0/24" { t.Fatal("Trusted proxy ignored") }
+}

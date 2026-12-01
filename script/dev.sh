@@ -3,6 +3,7 @@
 runApp() {
   if [[ -f tmp/dev.pid ]]; then
     kill `cat tmp/dev.pid` 2>/dev/null || echo "Process not running"
+    rm -f tmp/dev.pid
   fi
   make dev_run &
 }

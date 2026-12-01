@@ -20,7 +20,7 @@ func TestUserPasswordChange(t *testing.T) {
   if result := fixture.send("GET", "/settings", "", csrfCookie, ""); result.Code != http.StatusSeeOther {
     t.Fatalf("Settings accessible without login: %d", result.Code)
   }
-  userCookie := fixture.login(csrfCookie, csrfToken)
+  userCookie, sessionCSRF := fixture.loginWithCSRF(csrfCookie, csrfToken)
   settings := fixture.send("GET", "/settings", "", userCookie, "")
   if settings.Code != http.StatusOK || !strings.Contains(settings.Body.String(), "Change password") {
     t.Fatalf("Settings unavailable: %d", settings.Code)
@@ -48,23 +48,23 @@ func TestUserPasswordChange(t *testing.T) {
   if result := change(oldPassword, newPassword, newPassword, ""); result.Code != http.StatusPreconditionFailed {
     t.Fatalf("Change without CSRF allowed: %d", result.Code)
   }
-  if result := change("incorrect password", newPassword, newPassword, csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != "Unable to change password. Check the current password." {
+  if result := change("incorrect password", newPassword, newPassword, sessionCSRF); result.Code != http.StatusBadRequest || result.Body.String() != "Unable to change password. Check the current password." {
     t.Fatalf("Wrong current password accepted: %d", result.Code)
   }
-  if result := change(oldPassword, newPassword, "doesn't match", csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrPasswordMismatch.Error() {
+  if result := change(oldPassword, newPassword, "doesn't match", sessionCSRF); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrPasswordMismatch.Error() {
     t.Fatalf("Mismatched confirmation accepted: %d", result.Code)
   }
-  if result := change(oldPassword, "too short", "too short", csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrInvalidPasswordLength.Error() {
+  if result := change(oldPassword, "too short", "too short", sessionCSRF); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrInvalidPasswordLength.Error() {
     t.Fatalf("Short new password accepted: %d", result.Code)
   }
-  if result := change(oldPassword, oldPassword, oldPassword, csrfToken); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrPasswordUnchanged.Error() {
+  if result := change(oldPassword, oldPassword, oldPassword, sessionCSRF); result.Code != http.StatusBadRequest || result.Body.String() != user.ErrPasswordUnchanged.Error() {
     t.Fatalf("Unchanged password accepted: %d", result.Code)
   }
   if result := fixture.send("GET", "/vaults", "", userCookie, ""); result.Code != http.StatusOK {
     t.Fatalf("Failed password change invalidated session: %d", result.Code)
   }
 
-  if result := change(oldPassword, newPassword, newPassword, csrfToken); result.Code != http.StatusNoContent {
+  if result := change(oldPassword, newPassword, newPassword, sessionCSRF); result.Code != http.StatusNoContent {
     t.Fatalf("Password change: %d", result.Code)
   }
   if result := fixture.send("GET", "/vaults", "", userCookie, ""); result.Code != http.StatusSeeOther {

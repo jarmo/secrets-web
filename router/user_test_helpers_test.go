@@ -155,6 +155,11 @@ func (fixture *userWebTestFixture) csrf() (string, string) {
 }
 
 func (fixture *userWebTestFixture) login(csrfCookie, csrfToken string) string {
+	cookie, _ := fixture.loginWithCSRF(csrfCookie, csrfToken)
+	return cookie
+}
+
+func (fixture *userWebTestFixture) loginWithCSRF(csrfCookie, csrfToken string) (string, string) {
 	fixture.t.Helper()
 	credentials := url.Values{"username": {"bob"}, "password": {fixture.userPassword}}.Encode()
 	response := fixture.send("POST", "/login", credentials, csrfCookie, csrfToken)
@@ -165,5 +170,7 @@ func (fixture *userWebTestFixture) login(csrfCookie, csrfToken string) string {
 	if sessionCookie == "" || strings.Contains(sessionCookie, fixture.userPassword) {
 		fixture.t.Fatal("Missing or unsafe user session cookie")
 	}
-	return sessionCookie
+	newToken := response.Header().Get("X-Csrf-Token")
+	if newToken == "" || newToken == csrfToken { fixture.t.Fatal("Login did not rotate CSRF token") }
+	return sessionCookie, newToken
 }

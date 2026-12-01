@@ -55,7 +55,7 @@ func TestVaultListingAndStatusDoNotDecryptSecretContents(t *testing.T) {
 func TestLegacyVaultsAreNotAccessibleThroughWeb(t *testing.T) {
 	fixture := newUserWebTestFixture(t)
 	csrfCookie, csrfToken := fixture.csrf()
-	cookie := fixture.login(csrfCookie, csrfToken)
+	cookie, csrfToken := fixture.loginWithCSRF(csrfCookie, csrfToken)
 	data, err := os.ReadFile(fixture.productionPath)
 	if err != nil {
 		t.Fatal(err)

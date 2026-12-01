@@ -22,11 +22,14 @@ import (
   "github.com/go-webauthn/webauthn/protocol"
   "github.com/go-webauthn/webauthn/webauthn"
   "github.com/jarmo/secrets-web/v3/session"
+  "github.com/jarmo/secrets-web/v3/middleware"
   "github.com/jarmo/secrets/user"
 )
 
 const challengeLifetime = 2 * time.Minute
 const maxPendingChallenges = 256
+const maxLoginChallenges = 192
+const maxPeerChallenges = 8
 const maxCeremonyBody = 256 * 1024
 
 // Service has no persistent master key. Pending ceremonies contain only
@@ -39,6 +42,7 @@ type Service struct {
 }
 
 type ceremony struct {
+  peer        string
   kind        string
   username    string
   fingerprint [32]byte
@@ -117,11 +121,21 @@ func (s *Service) issue(c *gin.Context, account user.User, kind string, data *we
       delete(s.pending, key)
     }
   }
-  if len(s.pending) >= maxPendingChallenges {
+  peer := middleware.AuthPeer(c)
+  count, peerCount := 0, 0
+  limit := maxPendingChallenges - maxLoginChallenges
+  if kind == "login" { limit = maxLoginChallenges }
+  for _, entry := range s.pending {
+    if (kind == "login") == (entry.kind == "login") {
+      count++
+      if entry.peer == peer { peerCount++ }
+    }
+  }
+  if count >= limit || peerCount >= maxPeerChallenges {
     s.mu.Unlock()
     return errors.New("Too many pending challenges")
   }
-  s.pending[id] = ceremony{kind: kind, username: account.Username, fingerprint: account.Fingerprint(), binding: bind, expires: now.Add(challengeLifetime), data: *data, name: name, credential: credential}
+  s.pending[id] = ceremony{peer: peer, kind: kind, username: account.Username, fingerprint: account.Fingerprint(), binding: bind, expires: now.Add(challengeLifetime), data: *data, name: name, credential: credential}
   s.mu.Unlock()
   time.AfterFunc(challengeLifetime, func() { s.mu.Lock(); delete(s.pending, id); s.mu.Unlock() })
   c.JSON(http.StatusOK, gin.H{"challenge": id, "options": options})
@@ -166,6 +180,7 @@ func (s *Service) decode(c *gin.Context) (request, bool) {
     c.String(http.StatusBadRequest, "Invalid passkey request")
     return body, false
   }
+  if !middleware.AcquireAuth(c) { return body, false }
   return body, true
 }
 

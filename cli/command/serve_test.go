@@ -5,6 +5,8 @@ import (
   "os"
   "path/filepath"
   "testing"
+  "time"
+  "net/http"
 )
 
 func TestResolveStoragePaths(t *testing.T) {
@@ -197,4 +199,20 @@ func TestResolveStoragePathsWithConfiguredDirectoriesWithoutHome(t *testing.T) {
   if err != nil || configPath != configuration || usersDirectory != users {
     t.Fatalf("Unexpected storage paths: %q, %q, %v", configPath, usersDirectory, err)
   }
+}
+
+func TestHTTPServerTimeouts(t *testing.T) {
+  server := newHTTPServer(http.NotFoundHandler())
+  if server.ReadHeaderTimeout != 5*time.Second || server.ReadTimeout != 15*time.Second || server.WriteTimeout != 30*time.Second || server.IdleTimeout != 60*time.Second { t.Fatal("Unexpected timeouts") }
+}
+
+func TestPIDFileDoesNotOverwriteExistingFile(t *testing.T) {
+  dir := t.TempDir()
+  file, link := filepath.Join(dir,"pid"), filepath.Join(dir,"link")
+  if err := writePidToFile(file); err != nil { t.Fatal(err) }
+  if err := os.WriteFile(file, []byte("preserve me"), 0644); err != nil { t.Fatal(err) }
+  if err := writePidToFile(file); err == nil { t.Fatal("Existing PID file overwritten") }
+  if err := os.Symlink(file, link); err != nil { t.Skip(err) }
+  if err := writePidToFile(link); err == nil { t.Fatal("PID symlink accepted") }
+  if data, err := os.ReadFile(file); err != nil || string(data) != "preserve me" { t.Fatal("PID target modified", err) }
 }

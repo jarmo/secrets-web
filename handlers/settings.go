@@ -68,6 +68,7 @@ func ChangeUserPassword(usersDirectory string, active *session.UserSessions) gin
       return
     }
 
+    if !middleware.AcquireAuth(c) { return }
     userSession := c.MustGet("userSession").(session.UserSession)
     if err := user.ChangePassword(usersDirectory, userSession.Username, []byte(currentPassword), []byte(newPassword)); err != nil {
       diagnostics.Failure(c, "password_change_failed", err)

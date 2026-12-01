@@ -30,6 +30,10 @@ Open [https://localhost:9090](https://localhost:9090) and log in as `alice` with
 
 The server requires HTTPS, including when running behind a reverse proxy. Use a trusted certificate, such as one issued by [Let's Encrypt](https://letsencrypt.org/), for public deployments.
 
+For authentication rate limiting behind a reverse proxy, explicitly pass `--trusted-proxy=127.0.0.1` (or a comma-separated list of the proxy IPs/CIDRs). With no trusted proxy configured, forwarded client addresses are ignored. Restrict direct access and ensure the edge proxy overwrites untrusted forwarded headers (for a single NGINX edge, `proxy_set_header X-Forwarded-For $remote_addr;`). Do not trust arbitrary networks. TLS is required on the upstream connection as well.
+
+The server has 5-second header, 15-second request-read, 30-second response-write and 60-second idle timeouts. Authentication work is limited to four concurrent operations globally and two per client address (IPv6 /64), with 20 attempts per minute per client. Anonymous passkey login challenges cannot fill the reserved enrollment partition. Use additional connection and rate limits at the reverse proxy for distributed denial-of-service protection. Production HSTS defaults to one year, without subdomains or preload.
+
 ## Adding users and vaults
 
 An administrator creates Bob's account with the CLI:
@@ -62,7 +66,7 @@ By default, CLI and web use the same locations:
 | Vaults | `~/.config/secrets/vaults` |
 | User accounts | `~/.config/secrets/users` |
 
-Both respect `XDG_CONFIG_HOME`. The optional `config.json` accepts only `VaultsDir` and `UsersDir`, both absolute paths:
+Both respect `XDG_CONFIG_HOME`. The optional `config.json` must not be group- or world-writable (use `0644` or `0600`) and accepts only `VaultsDir` and `UsersDir`, both absolute paths:
 
 ```json
 {
@@ -75,7 +79,7 @@ Omitted or empty properties use their defaults. Vaults are discovered automatica
 
 When upgrading from CLI 7.x or web 2.x, replace the old configuration and consolidate active vaults into one directory, following the [CLI migration guide](https://github.com/jarmo/secrets-cli#migrating-configuration-from-cli-7x--web-2x). The old array and `Vaults` property are rejected. Vaults that already use user-only version-2 encryption do not need to be re-encrypted. Upgrade CLI and web together.
 
-Use `secrets-web --help` for other options, including host, port and PID file. Check the installed version with `secrets-web --version`. Release builds use the Git tag; development builds show a commit identifier (and `-dirty` for uncommitted changes).
+Use `secrets-web --help` for other options, including host, port and PID file. `--pid` creates a new file exclusively: existing files (including symbolic links) are rejected. Use a service-owned directory and remove a stale PID file only after confirming that the previous server has stopped. Check the installed version with `secrets-web --version`. Release builds use the Git tag; development builds show a commit identifier (and `-dirty` for uncommitted changes).
 
 ## Logging
 
@@ -107,7 +111,9 @@ Log in with your password and open Settings to add a named passkey. Confirm your
 
 After 30 days without successful password verification in web, passkey logins display a password verification page before showing vaults. Adding or removing a passkey with the correct password also restarts the 30-day period. Select Not now to continue without verification; the reminder returns at the next overdue passkey login. You are never locked out for ignoring the warning. Password changes still require the current password; passkeys cannot reset it. If you forget it, use your remaining passkey access to move secrets to another account while you can. Losing your password and all usable passkeys means permanent loss of account access. There are no recovery keys or administrator overrides.
 
-Passkey records live separately in `passkeys/` inside the effective user directory. They are not needed to recover using the CLI and your password. Removing the sidecar records removes the corresponding server-side passkey access, not the credentials held by your browser or device. Old records for destroyed accounts cannot unlock recreated accounts; remove orphaned records when no longer needed. Restoring old backups can restore revoked credentials; revocation cannot invalidate previously copied keys. Local account locks do not coordinate writes on separate synchronized machines.
+**Upgrade and password changes:** existing passkeys must be enrolled again once after upgrading. Any subsequent password change, in CLI or web, revokes all passkeys for the current account across origins. Log in with the new password and re-enroll them. Upgrade every web instance using the accounts, and make sure users know their passwords first. Old authenticators may retain obsolete entries; remove them from the device when no longer needed. Password changes do not rotate the identity or vault keys and cannot revoke previously copied keys. Usernames ending in `.pending` are reserved; migrate existing affected accounts before upgrading.
+
+Passkey records live separately in `passkeys/` inside the effective user directory. They are not needed to recover using the CLI and your password. Removing the sidecar records removes the corresponding server-side passkey access, not the credentials held by your browser or device. New sidecar filenames include the account fingerprint; obsolete sidecars are ignored, including pre-upgrade files. Old records for destroyed accounts cannot unlock recreated accounts; remove orphaned records only after verifying current access. Restoring an old account and sidecars together, or a removed passkey record for an unchanged account, can restore revoked credentials; revocation cannot invalidate previously copied keys. Local account locks do not coordinate writes on separate synchronized machines.
 
 For local development, use an isolated test user and vault as described below, then run from the web repository:
 

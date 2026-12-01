@@ -14,7 +14,7 @@ import (
 func TestRouterUserVaultCRUD(t *testing.T) {
   fixture := newUserWebTestFixture(t)
   csrfCookie, csrf := fixture.csrf()
-  cookie := fixture.login(csrfCookie, csrf)
+  cookie, csrf := fixture.loginWithCSRF(csrfCookie, csrf)
   key, err := fixture.bob.Unlock([]byte(fixture.userPassword))
   if err != nil {
     t.Fatal(err)
@@ -34,6 +34,9 @@ func TestRouterUserVaultCRUD(t *testing.T) {
     if res := fixture.send("POST", path, "name=new&value=value", cookie, token); res.Code != http.StatusPreconditionFailed {
       t.Fatalf("Invalid CSRF: %d", res.Code)
     }
+  }
+  for _, method := range []string{"PUT", "DELETE"} {
+    if res := fixture.send(method, path+"/not-a-uuid", "name=new&value=value", cookie, csrf); res.Code != http.StatusBadRequest { t.Fatalf("Invalid UUID: %d", res.Code) }
   }
   const unknown = "/00000000-0000-0000-0000-000000000000"
   for _, method := range []string{"PUT", "DELETE"} {
@@ -67,4 +70,16 @@ func TestLegacyRoutesRejectCredentials(t *testing.T) {
       t.Fatalf("%s %s: got %d want %d", tc.method, tc.path, res.Code, tc.status)
     }
   }
+}
+
+func TestProductionHSTSAndNoForwardedTLSOverride(t *testing.T) {
+ r := Create("unused-config",t.TempDir(),"",true)
+ res := httptest.NewRecorder()
+ r.ServeHTTP(res,httptest.NewRequest("GET","https://localhost/",nil))
+ if res.Header().Get("Strict-Transport-Security") != "max-age=31536000" { t.Fatal("Unexpected HSTS",res.Header().Get("Strict-Transport-Security")) }
+ req := httptest.NewRequest("GET","http://localhost/",nil)
+ req.Header.Set("X-Forwarded-Proto","https")
+ res = httptest.NewRecorder()
+ r.ServeHTTP(res,req)
+ if res.Code != http.StatusMovedPermanently { t.Fatal("Forwarded header bypassed TLS",res.Code) }
 }

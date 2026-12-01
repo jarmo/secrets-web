@@ -69,10 +69,15 @@ func (store *UserSessions) login(c *gin.Context, account user.User, privateKey *
   id := base64.RawURLEncoding.EncodeToString(idBytes)
   cookie := sessions.Default(c)
   cookie.Set("userSession", id)
+  csrfBytes := make([]byte, 128)
+  if _, err := rand.Read(csrfBytes); err != nil { return err }
+  csrfToken := base64.StdEncoding.EncodeToString(csrfBytes)
+  cookie.Set("csrfToken", csrfToken)
   if err := cookie.Save(); err != nil {
     return err
   }
 
+  c.Header("X-Csrf-Token", csrfToken)
   store.mutex.Lock()
   now := time.Now()
   for existingID, existing := range store.active {

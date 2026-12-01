@@ -27,10 +27,18 @@ func CreateWithPasskeys(configurationPath, usersDirectory, vaultsDirectory strin
   // Gin debug and default recovery logs can contain request URLs and headers.
   gin.SetMode(gin.ReleaseMode)
   router := gin.New()
+  // Forwarded client addresses are trusted only for explicitly configured peers.
+  router.SetTrustedProxies(nil)
+  router.TrustedPlatform = ""
+  router.RemoteIPHeaders = []string{"X-Forwarded-For"}
   router.Use(diagnostics.Requests(), diagnostics.Recovery())
 
   if prodModeEnabled {
     policy := secure.DefaultConfig()
+    policy.STSSeconds = 31536000
+    policy.STSIncludeSubdomains = false
+    policy.STSPreload = false
+    policy.SSLProxyHeaders = nil // TLS is mandatory even behind a proxy.
     policy.ReferrerPolicy = "no-referrer"
     policy.FeaturePolicy = "camera 'none'; microphone 'none'; geolocation 'none'"
     router.Use(secure.New(policy))

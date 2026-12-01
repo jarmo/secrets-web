@@ -62,7 +62,7 @@ func TestAccountSessionRequiresTabToken(t *testing.T) {
 func TestTabAuthorizationRequiredForLogout(t *testing.T) {
   fixture := newUserWebTestFixture(t)
   csrfCookie, csrfToken := fixture.csrf()
-  cookie := fixture.login(csrfCookie, csrfToken)
+  cookie, csrfToken := fixture.loginWithCSRF(csrfCookie, csrfToken)
 
   logout := httptest.NewRequest("POST", "/logout", nil)
   logout.Header.Set("Cookie", cookie)

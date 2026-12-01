@@ -37,6 +37,7 @@ func Activate(usersDirectory string) gin.HandlerFunc {
       showActivation(c, http.StatusBadRequest, err.Error(), false)
       return
     }
+    if !middleware.AcquireAuth(c) { return }
     if err := user.Activate(usersDirectory, username, setupCode, []byte(password)); err != nil {
       diagnostics.Failure(c, "account_activation_failed", err)
       showActivation(c, http.StatusBadRequest, "Unable to activate account. Check the username and setup code.", false)

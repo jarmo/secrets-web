@@ -4,7 +4,8 @@ import (
   "errors"
   "os"
   "net/http"
-  "io/ioutil"
+  "time"
+  "strings"
   "strconv"
 
   "github.com/jarmo/secrets-web/v3/router"
@@ -24,6 +25,7 @@ type Serve struct {
   VaultsDirectory string
   WebAuthnOrigin string
   Debug bool
+  TrustedProxy string
 }
 
 func (command Serve) Execute() {
@@ -70,6 +72,11 @@ func serveUntilExit(command Serve) (err error) {
   }
   router := router.CreateWithPasskeys(configurationPath, usersDirectory, command.VaultsDirectory, isProdMode, passkeyService)
 
+  stage = "proxy_configuration"
+  if command.TrustedProxy != "" {
+    if err := router.SetTrustedProxies(strings.Split(command.TrustedProxy, ",")); err != nil { return err }
+  }
+
   if command.Pid != "" {
     stage = "pid_file"
     if err := writePidToFile(command.Pid); err != nil {
@@ -78,7 +85,7 @@ func serveUntilExit(command Serve) (err error) {
   }
 
   stage = "listen"
-  server := &http.Server{Handler: router.Handler(), ErrorLog: diagnostics.HTTPErrorLog()}
+  server := newHTTPServer(router.Handler())
   diagnostics.Starting(isProdMode, passkeyService != nil)
   if isProdMode {
     host := argumentOrDefault(command.Host, "0.0.0.0")
@@ -106,8 +113,19 @@ func resolveStoragePaths(configurationPath, usersDirectory, vaultsDirectory stri
   return configurationPath, usersDirectory, nil
 }
 
+func newHTTPServer(handler http.Handler) *http.Server {
+  return &http.Server{Handler: handler, ErrorLog: diagnostics.HTTPErrorLog(),
+    ReadHeaderTimeout: 5*time.Second, ReadTimeout: 15*time.Second,
+    WriteTimeout: 30*time.Second, IdleTimeout: 60*time.Second}
+}
+
 func writePidToFile(path string) error {
-  return ioutil.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0644)
+  file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+  if err != nil { return err }
+  _, err = file.WriteString(strconv.Itoa(os.Getpid()))
+  closeErr := file.Close()
+  if err != nil { return err }
+  return closeErr
 }
 
 func argumentOrDefault(argument, defaultArgument string) string {

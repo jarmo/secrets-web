@@ -16,7 +16,7 @@ func TestUserVaultAccessAndEditing(t *testing.T) {
 	fixture := newUserWebTestFixture(t)
 	send := fixture.send
 	csrfCookie, csrfToken := fixture.csrf()
-	sessionCookie := fixture.login(csrfCookie, csrfToken)
+	sessionCookie, csrfToken := fixture.loginWithCSRF(csrfCookie, csrfToken)
 	productionPath := fixture.productionPath
 	developmentPath := fixture.developmentPath
 	otherPath := fixture.otherPath
@@ -237,7 +237,7 @@ func TestVaultDirectoryOverride(t *testing.T) {
 		}
 	}
 	csrfCookie, csrfToken := fixture.csrf()
-	cookie := fixture.login(csrfCookie, csrfToken)
+	cookie, csrfToken := fixture.loginWithCSRF(csrfCookie, csrfToken)
 	page := fixture.send("GET", "/vaults", "", cookie, "")
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/vaults/override-only"`) || !strings.Contains(page.Body.String(), `href="/vaults/production"`) || strings.Contains(page.Body.String(), `href="/vaults/development"`) {
 		t.Fatalf("Unexpected vaults with override: %d, %s", page.Code, page.Body.String())

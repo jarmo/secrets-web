@@ -8,6 +8,7 @@ import (
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets-web/v3/internal/diagnostics"
   "github.com/jarmo/secrets/user"
+  "github.com/jarmo/secrets/crypto"
   "github.com/jarmo/secrets-web/v3/middleware"
   "github.com/jarmo/secrets-web/v3/session"
   "github.com/jarmo/secrets-web/v3/templates"
@@ -29,7 +30,15 @@ func Login(usersDirectory string, active *session.UserSessions) gin.HandlerFunc 
       return
     }
 
-    account, privateKey, err := user.Authenticate(usersDirectory, usernames[0], []byte(passwords[0]))
+    if !middleware.AcquireAuth(c) { return }
+    account, err := user.Load(usersDirectory, usernames[0])
+    if err != nil {
+      crypto.DummyIdentityUnlock([]byte(passwords[0]))
+      diagnostics.Failure(c, "password_authentication_failed", err)
+      showLoginError(c)
+      return
+    }
+    privateKey, err := account.Unlock([]byte(passwords[0]))
     if err != nil {
       diagnostics.Failure(c, "password_authentication_failed", err)
       showLoginError(c)

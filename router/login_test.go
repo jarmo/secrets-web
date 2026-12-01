@@ -2,11 +2,14 @@ package router
 
 import (
 	"encoding/base64"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/jarmo/secrets/user"
 )
@@ -67,10 +70,17 @@ func TestUserLoginAndSessions(t *testing.T) {
 		t.Fatalf("New session rejected: %d", result.Code)
 	}
 	sessionCookie = secondCookie
+	newCSRF := secondLogin.Header().Get("X-Csrf-Token")
+	if newCSRF == "" || newCSRF == csrfToken {
+		t.Fatal("Missing rotated token")
+	}
+	if result := send("POST", "/logout", "", sessionCookie, csrfToken); result.Code != http.StatusPreconditionFailed {
+		t.Fatal("Old CSRF accepted after login")
+	}
 	if result := send("POST", "/logout", "", sessionCookie, ""); result.Code != http.StatusPreconditionFailed {
 		t.Fatalf("Logout without CSRF: %d", result.Code)
 	}
-	logout := send("POST", "/logout", "", sessionCookie, csrfToken)
+	logout := send("POST", "/logout", "", sessionCookie, newCSRF)
 	if logout.Code != http.StatusNoContent {
 		t.Fatalf("Logout: %d", logout.Code)
 	}
@@ -141,5 +151,59 @@ func TestLoginAcceptsOnlyBoundedFormCredentials(t *testing.T) {
 	res := fixture.send("POST", "/login", credentials, csrfCookie, csrfToken)
 	if res.Code != http.StatusNoContent {
 		t.Fatalf("Valid form credentials rejected: %d", res.Code)
+	}
+}
+
+// The stalled body is released by the test rather than by a transport timeout;
+// this independently verifies that body readers hold no authentication slots.
+type stalledLoginBody struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *stalledLoginBody) Read([]byte) (int, error) {
+	b.once.Do(func() { close(b.started) })
+	<-b.release
+	return 0, io.EOF
+}
+func (b *stalledLoginBody) Close() error { return nil }
+
+func TestStalledLoginBodiesDoNotReserveAuthenticationCapacity(t *testing.T) {
+	fixture := newUserWebTestFixture(t)
+	cookie, csrf := fixture.csrf()
+	release := make(chan struct{})
+	var wg sync.WaitGroup
+	defer func() { close(release); wg.Wait() }()
+	for i := 0; i < 4; i++ {
+		body := &stalledLoginBody{started: make(chan struct{}), release: release}
+		req := httptest.NewRequest("POST", "/login", body)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Cookie", cookie)
+		req.Header.Set("X-Csrf-Token", csrf)
+		req.Header.Set("X-Tab-Token", fixture.tabToken)
+		wg.Add(1)
+		go func() { defer wg.Done(); fixture.router.ServeHTTP(httptest.NewRecorder(), req) }()
+		select {
+		case <-body.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Stalled body was not read")
+		}
+	}
+	credentials := url.Values{"username": {"bob"}, "password": {fixture.userPassword}}.Encode()
+	if res := fixture.send("POST", "/login", credentials, cookie, csrf); res.Code != http.StatusNoContent {
+		t.Fatalf("Stalled bodies blocked login: %d", res.Code)
+	}
+}
+
+func TestMissingAndExistingAccountsHaveSameLoginError(t *testing.T) {
+	fixture := newUserWebTestFixture(t)
+	cookie, csrf := fixture.csrf()
+	login := func(username string) *httptest.ResponseRecorder {
+		return fixture.send("POST", "/login", url.Values{"username": {username}, "password": {"wrong-password"}}.Encode(), cookie, csrf)
+	}
+	existing, missing := login("bob"), login("missing-account")
+	if existing.Code != http.StatusUnauthorized || missing.Code != existing.Code || existing.Body.String() != missing.Body.String() {
+		t.Fatal("Account existence changes login response")
 	}
 }

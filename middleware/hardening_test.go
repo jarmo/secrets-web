@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,11 +13,16 @@ import (
 func TestAuthLimiterIgnoresSpoofedForwardedIP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.POST("/login", NewAuthLimiter().Limit(), func(c *gin.Context) { c.Status(http.StatusUnauthorized) })
+	r.SetTrustedProxies(nil)
+	r.POST("/login", NewAuthLimiter().Limit(), func(c *gin.Context) {
+		if AcquireAuth(c) {
+			c.Status(http.StatusUnauthorized)
+		}
+	})
 	for i := 0; i < authMaxAttempts; i++ {
 		req := httptest.NewRequest(http.MethodPost, "/login", nil)
 		req.RemoteAddr = "127.0.0.1:1234"
-		req.Header.Set("X-Forwarded-For", "198.51.100."+string(rune('A'+i)))
+		req.Header.Set("X-Forwarded-For", "198.51.100."+strconv.Itoa(i+1))
 		response := httptest.NewRecorder()
 		r.ServeHTTP(response, req)
 		if response.Code != http.StatusUnauthorized {
