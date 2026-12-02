@@ -76,7 +76,7 @@ func TestUserActivation(t *testing.T) {
   if result := submit("bob", "invalid-code", password, password, csrf[1]); result.Code != http.StatusBadRequest {
     t.Fatalf("Wrong code: got status %d", result.Code)
   }
-  result := submit("bob", code, password, password, csrf[1])
+  result := submit("BoB", code, password, password, csrf[1])
   if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), "Your account is ready.") {
     t.Fatalf("Activation: got status %d and body %s", result.Code, result.Body.String())
   }

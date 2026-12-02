@@ -19,7 +19,7 @@ func TestUserLoginAndSessions(t *testing.T) {
 	send := fixture.send
 	userPassword := fixture.userPassword
 	csrfCookie, csrfToken := fixture.csrf()
-	credentials := url.Values{"username": {"bob"}, "password": {userPassword}}.Encode()
+	credentials := url.Values{"username": {"BoB"}, "password": {userPassword}}.Encode()
 	if result := send("POST", "/login", credentials, csrfCookie, ""); result.Code != http.StatusPreconditionFailed {
 		t.Fatalf("Login without CSRF token: %d", result.Code)
 	}
@@ -58,7 +58,7 @@ func TestUserLoginAndSessions(t *testing.T) {
 	if result := send("GET", "/", "", sessionCookie, ""); result.Code != http.StatusSeeOther || result.Header().Get("Location") != "/vaults" {
 		t.Fatalf("Logged-in user was not redirected to vaults: %d", result.Code)
 	}
-	secondLogin := send("POST", "/login", credentials, csrfCookie, csrfToken)
+	secondLogin := send("POST", "/login", url.Values{"username": {"bob"}, "password": {userPassword}}.Encode(), csrfCookie, csrfToken)
 	if secondLogin.Code != http.StatusNoContent {
 		t.Fatalf("Second login: %d", secondLogin.Code)
 	}

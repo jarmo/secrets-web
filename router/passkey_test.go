@@ -216,7 +216,7 @@ func TestPasskeyEnrollmentLoginReminderAndRemoval(t *testing.T) {
     t.Fatal(err)
   }
   login := func() passkeyChallenge {
-    return parsePasskeyChallenge(t, post("/login/passkey/begin", csrfCookie, map[string]string{"username": "bob"}, http.StatusOK))
+    return parsePasskeyChallenge(t, post("/login/passkey/begin", csrfCookie, map[string]string{"username": "BOB"}, http.StatusOK))
   }
   // Reject an assertion with the wrong origin, missing UV and wrong PRF.
   for _, test := range []struct {
