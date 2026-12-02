@@ -7,7 +7,7 @@ import (
   "github.com/jarmo/secrets/vault"
   "github.com/jarmo/secrets-web/v3/session"
   "github.com/jarmo/secrets-web/v3/templates"
-  uuid "github.com/satori/go.uuid"
+  "github.com/google/uuid"
 )
 
 func List(c *gin.Context) {
@@ -30,7 +30,7 @@ func List(c *gin.Context) {
 // SecretValue returns just the requested secret after normal tab, session and
 // vault access checks. The list and initial page never include secret values.
 func SecretValue(c *gin.Context) {
-  id, err := uuid.FromString(c.Param("id"))
+  id, err := uuid.Parse(c.Param("id"))
   if err != nil {
     c.Status(http.StatusBadRequest)
     return
