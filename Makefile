@@ -6,7 +6,7 @@ GIT_COMMIT = $(shell git rev-parse --short HEAD 2>/dev/null)
 GIT_DIRTY = $(shell git diff --quiet 2>/dev/null && git diff --cached --quiet 2>/dev/null || echo -dirty)
 GIT_TAG = $(shell git describe --tags --exact-match HEAD 2>/dev/null)
 BUILD_VERSION ?= $(if $(filter $(RELEASE_VERSION),$(GIT_TAG)),$(RELEASE_VERSION)$(GIT_DIRTY),$(RELEASE_VERSION)$(if $(GIT_COMMIT),-g$(GIT_COMMIT),-development)$(GIT_DIRTY))
-GO_BUILD = GOARCH=${GOARCH} go build -mod=vendor -ldflags="-X main.version=$(BUILD_VERSION)"
+GO_BUILD = CGO_ENABLED=0 GOARCH=${GOARCH} go build -mod=vendor -ldflags="-X main.version=$(BUILD_VERSION)"
 
 all: clean vendor test linux freebsd openbsd darwin windows
 
