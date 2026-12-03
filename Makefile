@@ -32,8 +32,18 @@ darwin: vendor
 windows: vendor
 	GOOS=windows ${GO_BUILD} -o bin/windows_${GOARCH}/${BINARY}.exe
 
-test: vendor
+vet: vendor
+	go vet -mod=vendor ./...
+
+test: vet
 	script/run_tests.sh
+	node --test script/test_secret_browser.js
+
+race: vendor
+	GIN_MODE=test go test -mod=vendor -race ./...
+
+vulncheck: vendor
+	GOFLAGS=-mod=mod go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
 install: vendor
 	install -d "$(INSTALL_DIR)"
@@ -47,7 +57,7 @@ dev_run: vendor
 
 release:
 	script/release.sh --check
-	$(MAKE) all BUILD_VERSION=$(RELEASE_VERSION)
+	$(MAKE) all race vulncheck BUILD_VERSION=$(RELEASE_VERSION)
 	script/release.sh
 
-.PHONY: all clean vendor linux freebsd openbsd darwin windows test install dev dev_run release
+.PHONY: vet race vulncheck all clean vendor linux freebsd openbsd darwin windows test install dev dev_run release

@@ -144,7 +144,11 @@ Back up both vault files and user-account JSON files. Passkey sidecars are optio
 
 ## Development
 
-GitHub Actions runs tests, `go vet` and `govulncheck` on pushes, pull requests and weekly. The library also runs race-detector tests. The workflow verifies the committed vendored dependency tree; when updating modules, run the usual `make` or `make test` and commit the regenerated vendor files. Dependabot proposes Go module and GitHub Actions updates; review them and regenerate vendor files if needed. CI has read-only repository permissions and does not publish releases.
+On Windows, use a private NTFS account directory and run CLI and web under the same Windows account. See the [library Windows ACL policy](https://github.com/jarmo/secrets#security-and-backups).
+
+`make test` runs Go tests and `go vet` as well as the browser JavaScript tests (Node.js is pinned in `.tool-versions`; no npm dependencies are needed). Use `make race` for the Go race detector (requires CGO and a supported native compiler/platform), and `make vulncheck` for the pinned Go vulnerability scanner (requires network access to the module proxy and vulnerability database). `make release` requires all these checks to succeed before publishing.
+
+GitHub Actions runs tests, `go vet`, race-detector tests and `govulncheck` on pushes, pull requests and weekly. The workflow verifies the committed vendored dependency tree; when updating modules, run the usual `make` or `make test` and commit the regenerated vendor files. Dependabot proposes Go module and GitHub Actions updates; review them and regenerate vendor files if needed. CI has read-only repository permissions and does not publish releases.
 
 Clone and test the project; Go embeds public assets and HTML templates directly in the executable. No asset generator or generated Go source is required:
 

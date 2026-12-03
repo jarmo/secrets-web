@@ -25,6 +25,10 @@ jobs:
         with:
           go-version-file: .tool-versions
           cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
       - name: Verify vendored dependencies match the module graph
         run: |
           GOFLAGS= go mod verify
@@ -33,6 +37,7 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=all -- vendor)"
       - run: go test ./...
       - run: go vet ./...
+      - run: go test -race ./...
       - name: Check browser JavaScript syntax
         run: |
           for file in assets/js/*.js; do node --check "$file"; done
