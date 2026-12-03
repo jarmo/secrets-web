@@ -9,6 +9,7 @@ import (
 
 // ReadPolicy defines the file restrictions and caller-specific errors.
 // AllowedMode is a mask of permitted permission bits (0777 for no restriction).
+// Windows maps private account and read-only configuration policies to ACL checks.
 // OversizedFile defaults to InvalidFile; OversizedRead defaults to OversizedFile.
 type ReadPolicy struct {
 	MaxSize       int64
@@ -26,7 +27,7 @@ func (policy ReadPolicy) Inspect(path string) (os.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !policy.validMode(info) {
+	if !info.Mode().IsRegular() || !validPathPermissions(path, info, policy.AllowedMode) {
 		return nil, policy.InvalidFile
 	}
 	if info.Size() > policy.MaxSize {
@@ -36,10 +37,6 @@ func (policy ReadPolicy) Inspect(path string) (os.FileInfo, error) {
 		return nil, policy.InvalidFile
 	}
 	return info, nil
-}
-
-func (policy ReadPolicy) validMode(info os.FileInfo) bool {
-	return info.Mode().IsRegular() && info.Mode().Perm()&^policy.AllowedMode == 0
 }
 
 // Read verifies that the opened descriptor refers to the inspected file and
@@ -62,7 +59,7 @@ func (policy ReadPolicy) readInspected(path string, before os.FileInfo) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	if !policy.validMode(opened) || !os.SameFile(before, opened) || opened.Size() > policy.MaxSize {
+	if !opened.Mode().IsRegular() || !validOpenPermissions(file, opened, policy.AllowedMode) || !os.SameFile(before, opened) || opened.Size() > policy.MaxSize {
 		return nil, policy.ChangedFile
 	}
 	return policy.readBounded(file)

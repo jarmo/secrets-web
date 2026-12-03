@@ -5,11 +5,11 @@ import (
 
   "github.com/gin-gonic/gin"
   "github.com/gin-contrib/sessions"
-  "github.com/jarmo/secrets-web/v3/middleware"
+  "github.com/jarmo/secrets-web/v4/middleware"
   "github.com/jarmo/secrets/vault"
-  "github.com/jarmo/secrets-web/v3/session"
-  "github.com/jarmo/secrets-web/v3/templates"
-  "github.com/jarmo/secrets-web/v3/redirect"
+  "github.com/jarmo/secrets-web/v4/session"
+  "github.com/jarmo/secrets-web/v4/templates"
+  "github.com/jarmo/secrets-web/v4/redirect"
 )
 
 func Index(c *gin.Context) {

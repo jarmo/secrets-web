@@ -10,7 +10,7 @@ import (
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets/storage"
   "github.com/jarmo/secrets/user"
-  "github.com/jarmo/secrets-web/v3/session"
+  "github.com/jarmo/secrets-web/v4/session"
 )
 
 func TestMutationsIgnoreStaleRequestSnapshot(t *testing.T) {

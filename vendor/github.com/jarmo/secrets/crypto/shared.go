@@ -24,8 +24,8 @@ type Shared struct {
 }
 
 type SharedUser struct {
-	Name       string
-	VaultKey   string
+	Name     string
+	VaultKey string
 }
 
 // ErrLegacyVault identifies vaults that must be migrated using CLI 7.x.
@@ -198,7 +198,7 @@ func encryptSharedPrivateKey(password, privateKey []byte) (Encrypted, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return Encrypted{}, err
 	}
-	params := map[string]int{"Time": 3, "Memory": 64 * 1024, "Threads": 4}
+	params := defaultIdentityParams()
 	key := secretKey(password, salt, params)
 	defer wipeShared(key[:])
 	var nonce [24]byte

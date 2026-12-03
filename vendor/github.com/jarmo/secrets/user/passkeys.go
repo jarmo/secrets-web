@@ -38,14 +38,16 @@ type PasskeyRecords struct {
 	PasswordFingerprint      [32]byte
 }
 
-// PasskeyStore is scoped to an explicit origin and an account identity.
-// Recreating a username cannot resurrect a previous account's passkeys.
+// PasskeyStore is scoped to an explicit origin and an account record.
+// Password changes and recreating a username cannot resurrect old passkeys
+// against the current account record. The WebAuthn handle and PRF salt stay stable.
 type PasskeyStore struct {
 	Directory string
 	Origin    string
 }
 
 const maxPasskeyFileSize = 8 << 20
+const passkeyRecordVersion = 2
 const PasswordReminderInterval = 30 * 24 * time.Hour
 
 func (store PasskeyStore) Handle(account User) []byte {
@@ -88,13 +90,15 @@ func (store PasskeyStore) location(account User, create bool) (string, os.FileMo
 	if childMode&^mode != 0 {
 		return "", 0, errors.New("Unsafe passkey directory permissions")
 	}
-	return filepath.Join(directory, hex.EncodeToString(store.Handle(account))+".json"), childMode, nil
+	fingerprint := account.Fingerprint()
+	// Password changes select a new sidecar; no legacy or stale record fallback.
+	return filepath.Join(directory, hex.EncodeToString(store.Handle(account))+"-"+hex.EncodeToString(fingerprint[:])+".json"), childMode, nil
 }
 
 func (store PasskeyStore) Load(account User) (PasskeyRecords, error) {
 	path, mode, err := store.location(account, false)
 	if os.IsNotExist(err) {
-		return PasskeyRecords{Version: 1}, nil
+		return PasskeyRecords{Version: passkeyRecordVersion}, nil
 	}
 	if err != nil {
 		return PasskeyRecords{}, err
@@ -106,7 +110,7 @@ func readPasskeys(path string, mode os.FileMode) (PasskeyRecords, error) {
 	invalid := errors.New("Invalid passkey record")
 	data, err := (securefile.ReadPolicy{MaxSize: maxPasskeyFileSize, AllowedMode: mode, InvalidFile: invalid, ChangedFile: invalid}).Read(path)
 	if os.IsNotExist(err) {
-		return PasskeyRecords{Version: 1}, nil
+		return PasskeyRecords{Version: passkeyRecordVersion}, nil
 	}
 	if err != nil {
 		return PasskeyRecords{}, err
@@ -119,7 +123,7 @@ func readPasskeys(path string, mode os.FileMode) (PasskeyRecords, error) {
 }
 
 func (records PasskeyRecords) validate() error {
-	if records.Version != 1 {
+	if records.Version != passkeyRecordVersion {
 		return errors.New("Unsupported passkey record version")
 	}
 	seen := make(map[string]bool)
@@ -170,7 +174,7 @@ func (store PasskeyStore) Update(account User, change func(*PasskeyRecords) erro
 	if len(data) > maxPasskeyFileSize {
 		return errors.New("Passkey record is too large")
 	}
-	return securefile.Replace(path, data, mode, ".passkeys-*")
+	return securefile.ReplacePrivate(path, data, mode, ".passkeys-*")
 }
 
 func (records PasskeyRecords) Find(id string) (Passkey, bool) {
@@ -183,8 +187,8 @@ func (records PasskeyRecords) Find(id string) (Passkey, bool) {
 }
 
 func (records *PasskeyRecords) VerifyPassword(account User, now time.Time) {
-	// Only call after successful password authentication. A CLI password change
-	// changes this fingerprint and requires a fresh verification on web.
+	// Only call after successful password authentication. Password changes
+	// invalidate existing wrappers independently of this reminder.
 	records.PasswordFingerprint = account.Fingerprint()
 	records.LastPasswordVerification = now.UTC()
 }
@@ -237,7 +241,8 @@ func (store PasskeyStore) passkeyCipher(account User, id string, prf []byte) (ci
 	if len(prf) != 32 || bytes.Equal(prf, make([]byte, 32)) {
 		return nil, nil, errors.New("A compatible WebAuthn PRF result is required")
 	}
-	context, _ := json.Marshal([]string{"secrets/passkey/wrap/v1", store.Origin, account.Username, account.Identity.PublicKey, id})
+	fingerprint := account.Fingerprint()
+	context, _ := json.Marshal([]string{"secrets/passkey/wrap/v2", store.Origin, account.Username, account.Identity.PublicKey, id, hex.EncodeToString(fingerprint[:])})
 	// Single-block counter-mode HMAC-SHA256 KDF (SP 800-108).
 	mac := hmac.New(sha256.New, prf)
 	mac.Write([]byte{0, 0, 0, 1})

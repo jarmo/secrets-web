@@ -1,15 +1,15 @@
 package path
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
-	"strings"
-	"sort"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/jarmo/secrets/internal/securefile"
 )
@@ -89,7 +89,7 @@ func checkDirectory(directory string) error {
 // A non-empty Directory overrides VaultsDir and must be an absolute path.
 type VaultSource struct {
 	ConfigurationPath string
-	Directory string
+	Directory         string
 }
 
 func (source VaultSource) directory() (string, bool, error) {
@@ -247,7 +247,7 @@ func (source VaultSource) discover(strict bool) ([]VaultFile, error) {
 func loadConfiguration(path string) (configuration, error) {
 	policy := securefile.ReadPolicy{
 		MaxSize:       maxConfigurationSize,
-		AllowedMode:   0777,
+		AllowedMode:   0755,
 		InvalidFile:   errors.New("Invalid vault configuration file"),
 		ChangedFile:   errors.New("Vault configuration file changed or is too large"),
 		OversizedRead: fmt.Errorf("Vault configuration exceeds %d bytes", maxConfigurationSize),

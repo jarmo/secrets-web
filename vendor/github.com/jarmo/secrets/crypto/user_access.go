@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 )
 
 type NamedIdentity struct {
@@ -13,7 +14,7 @@ type NamedIdentity struct {
 }
 
 type VaultUser struct {
-	Name          string
+	Name string
 }
 
 type vaultRecipient struct {
@@ -34,9 +35,12 @@ func listSharedUsers(vaultKey *[32]byte, shared Shared, identities []NamedIdenti
 	if _, err := decryptSharedData(vaultKey, shared); err != nil {
 		return nil, err
 	}
-	recipients, err := resolveVaultRecipients(vaultKey, shared, identities)
+	recipients, unknown, err := resolveVaultRecipients(vaultKey, shared, identities)
 	if err != nil {
 		return nil, err
+	}
+	if unknown != 0 {
+		return nil, unresolvedRecipientsError(unknown)
 	}
 	users := make([]VaultUser, 0, len(recipients))
 	for _, recipient := range recipients {
@@ -51,16 +55,49 @@ func RemoveSharedIdentityForUser(privateKey *ecdh.PrivateKey, shared Shared, use
 		return Shared{}, err
 	}
 	defer wipeShared(vaultKey[:])
-	return removeSharedIdentity(&vaultKey, shared, username, identities)
+	updated, _, err := removeSharedIdentity(&vaultKey, shared, username, identities, nil)
+	return updated, err
 }
 
-func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, identities []NamedIdentity) (Shared, error) {
-	recipients, err := resolveVaultRecipients(vaultKey, shared, identities)
+// RemoveSharedIdentityAndUnknownForUser explicitly drops unresolved recipients
+// while rotating the vault key. An empty username removes only unknown recipients.
+// A nonempty username must identify a known recipient; unknown names cannot be
+// inferred from opaque recipient identifiers.
+func RemoveSharedIdentityAndUnknownForUser(privateKey *ecdh.PrivateKey, shared Shared, username string, identities []NamedIdentity) (Shared, int, error) {
+	vaultKey, err := unlockIdentity(privateKey, shared)
 	if err != nil {
-		return Shared{}, err
+		return Shared{}, 0, err
+	}
+	defer wipeShared(vaultKey[:])
+	return removeSharedIdentity(&vaultKey, shared, username, identities, privateKey.PublicKey())
+}
+
+// A non-nil actingPublicKey opts in to unknown-recipient recovery.
+func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, identities []NamedIdentity, actingPublicKey *ecdh.PublicKey) (Shared, int, error) {
+	recipients, unknown, err := resolveVaultRecipients(vaultKey, shared, identities)
+	if err != nil {
+		return Shared{}, 0, err
+	}
+	removeUnknown := actingPublicKey != nil
+	if unknown != 0 && !removeUnknown {
+		return Shared{}, 0, unresolvedRecipientsError(unknown)
+	}
+	if removeUnknown {
+		// Never implicitly drop the acting identity, even if its account vanished
+		// after authentication. An explicit self-removal remains possible.
+		actingResolved := false
+		for _, recipient := range recipients {
+			if actingPublicKey.Equal(recipient.publicKey) {
+				actingResolved = true
+				break
+			}
+		}
+		if !actingResolved {
+			return Shared{}, 0, errors.New("Cannot resolve acting vault user; no changes were made")
+		}
 	}
 	remaining := make([]vaultRecipient, 0, len(recipients))
-	found := false
+	found := username == "" && removeUnknown
 	for _, recipient := range recipients {
 		if recipient.name == username {
 			found = true
@@ -69,9 +106,20 @@ func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, id
 		remaining = append(remaining, recipient)
 	}
 	if !found {
-		return Shared{}, errors.New("User does not have access to this vault")
+		return Shared{}, 0, errors.New("User does not have access to this vault")
 	}
-	return rotateSharedRecipients(vaultKey, shared, remaining)
+	if username == "" && unknown == 0 {
+		return Shared{}, 0, errors.New("No unresolved vault users; no changes were made")
+	}
+	updated, err := rotateSharedRecipients(vaultKey, shared, remaining)
+	if err != nil {
+		return Shared{}, 0, err
+	}
+	return updated, unknown, nil
+}
+
+func unresolvedRecipientsError(count int) error {
+	return fmt.Errorf("Cannot resolve all vault users (%d unknown); no changes were made. Restore missing account records or explicitly remove unknown recipients", count)
 }
 
 func rotateSharedRecipients(vaultKey *[32]byte, shared Shared, recipients []vaultRecipient) (Shared, error) {
@@ -102,31 +150,40 @@ func rotateSharedRecipients(vaultKey *[32]byte, shared Shared, recipients []vaul
 	return updated, nil
 }
 
-func resolveVaultRecipients(vaultKey *[32]byte, shared Shared, identities []NamedIdentity) ([]vaultRecipient, error) {
+func resolveVaultRecipients(vaultKey *[32]byte, shared Shared, identities []NamedIdentity) ([]vaultRecipient, int, error) {
 	known := make(map[string]vaultRecipient, len(identities))
+	memberIDs := make(map[string]bool, len(shared.Users))
+	for _, entry := range shared.Users {
+		memberIDs[entry.Name] = true
+	}
 	for _, identity := range identities {
 		if err := ValidateIdentity(identity.Identity); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		publicBytes, _ := base64.StdEncoding.DecodeString(identity.Identity.PublicKey)
 		publicKey, err := ecdh.X25519().NewPublicKey(publicBytes)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		identifier := identityUserName(vaultKey, publicKey)
+		if !memberIDs[identifier] {
+			continue
+		}
 		if _, exists := known[identifier]; exists {
-			return nil, errors.New("Multiple accounts share the same cryptographic identity")
+			return nil, 0, errors.New("Multiple accounts share the same cryptographic identity")
 		}
 		known[identifier] = vaultRecipient{name: identity.Username, publicKey: publicKey}
 	}
 
 	recipients := make([]vaultRecipient, 0, len(shared.Users))
+	unknown := 0
 	for _, user := range shared.Users {
 		identity, found := known[user.Name]
 		if !found {
-			return nil, errors.New("Cannot resolve all vault users; no changes were made")
+			unknown++
+			continue
 		}
 		recipients = append(recipients, identity)
 	}
-	return recipients, nil
+	return recipients, unknown, nil
 }

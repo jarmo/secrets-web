@@ -2,10 +2,10 @@ package main
 
 import (
   "os"
-  "github.com/jarmo/secrets-web/v3/cli"
+  "github.com/jarmo/secrets-web/v4/cli"
 )
 
-const VERSION = "3.0.0"
+const VERSION = "4.0.0"
 
 var version = "v" + VERSION
 

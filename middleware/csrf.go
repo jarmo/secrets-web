@@ -6,10 +6,10 @@ import (
   "crypto/subtle"
 
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/v3/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v4/internal/diagnostics"
   "github.com/gin-contrib/sessions"
   "github.com/jarmo/secrets/crypto"
-  "github.com/jarmo/secrets-web/v3/templates"
+  "github.com/jarmo/secrets-web/v4/templates"
 )
 
 func CsrfToken(session sessions.Session) string {

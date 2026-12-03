@@ -6,7 +6,7 @@ Self-hosted web interface for [secrets](https://github.com/jarmo/secrets). [secr
 
 ## Installation
 
-Download a binary from [releases](https://github.com/jarmo/secrets-web/releases) and put `secrets-web` in your `PATH`. Install [secrets-cli](https://github.com/jarmo/secrets-cli#installation) 8.x or newer on the server. You can also [build from source](#development).
+Download a binary from [releases](https://github.com/jarmo/secrets-web/releases) and put `secrets-web` in your `PATH`. Install [secrets-cli](https://github.com/jarmo/secrets-cli#installation) 9.x or newer on the server. You can also [build from source](#development).
 
 ## Getting started
 

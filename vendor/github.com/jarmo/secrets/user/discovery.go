@@ -31,23 +31,44 @@ func LoadAll(directory string) ([]User, error) {
 	return loadAll(directory, true)
 }
 
+// DiscoveryIssue identifies a candidate account that could not be loaded.
+// Filename is untrusted filesystem input and must be escaped for display.
+type DiscoveryIssue struct {
+	Filename string
+	Err      error
+}
+
+// ScanAccounts returns valid accounts and issues with individual candidates.
+// Directory errors remain fatal. Access management must still verify that all
+// actual vault recipients are resolved; an incomplete scan is not proof of absence.
+func ScanAccounts(directory string) ([]User, []DiscoveryIssue, error) {
+	return scanAccounts(directory, false)
+}
+
 func loadAll(directory string, strict bool) ([]User, error) {
+	accounts, _, err := scanAccounts(directory, strict)
+	return accounts, err
+}
+
+func scanAccounts(directory string, strict bool) ([]User, []DiscoveryIssue, error) {
 	names, err := accountNames(directory, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	accounts := make([]User, 0, len(names))
+	var issues []DiscoveryIssue
 	for _, name := range names {
-		account, err := Load(directory, name)
+		account, err := loadStoredAccount(directory, name)
 		if err != nil {
 			if strict {
-				return nil, fmt.Errorf("Cannot load user %q: %w", name, err)
+				return nil, nil, fmt.Errorf("Cannot load user %q: %w", name, err)
 			}
+			issues = append(issues, DiscoveryIssue{Filename: name + userFileSuffix, Err: err})
 			continue
 		}
 		accounts = append(accounts, account)
 	}
-	return accounts, nil
+	return accounts, issues, nil
 }
 
 // ListPending returns usernames with valid pending setup records, including

@@ -18,7 +18,7 @@ import (
   "testing"
   "time"
 
-  "github.com/jarmo/secrets-web/v3/passkeys"
+  "github.com/jarmo/secrets-web/v4/passkeys"
   "github.com/jarmo/secrets/user"
 )
 

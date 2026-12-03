@@ -104,3 +104,15 @@ func validateEncryptedPrivateKey(private Encrypted) error {
 	}
 	return nil
 }
+
+// defaultIdentityParams is also used to equalize failed account lookup work.
+func defaultIdentityParams() map[string]int {
+	return map[string]int{"Time": 3, "Memory": 64 * 1024, "Threads": 4}
+}
+
+// DummyIdentityUnlock performs the default password KDF without authenticating
+// anyone. Call only under a bounded authentication work limiter.
+func DummyIdentityUnlock(password []byte) {
+	key := secretKey(password, GenerateRandomBytes(32), defaultIdentityParams())
+	wipeShared(key[:])
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 
 	"github.com/jarmo/secrets/crypto"
 )
@@ -16,18 +17,41 @@ type User struct {
 	Identity crypto.Identity
 }
 
-var validUsername = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var validUsername = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
 
-// ValidateUsername checks the username format used by all account operations.
-func ValidateUsername(username string) error {
+// NormalizeUsername validates an ASCII username and returns its lowercase
+// canonical spelling. Only canonical usernames are stored on disk.
+func NormalizeUsername(username string) (string, error) {
 	if !validUsername.MatchString(username) {
-		return errors.New("Invalid user username")
+		return "", errors.New("Invalid user username")
+	}
+	username = strings.ToLower(username)
+	if strings.HasSuffix(username, ".pending") {
+		return "", errors.New("Usernames ending in .pending are reserved; existing accounts require migration")
+	}
+	return username, nil
+}
+
+// ValidateUsername checks user input, accepting any ASCII letter case.
+func ValidateUsername(username string) error {
+	_, err := NormalizeUsername(username)
+	return err
+}
+
+func validateStoredUsername(username string) error {
+	canonical, err := NormalizeUsername(username)
+	if err != nil {
+		return err
+	}
+	if canonical != username {
+		return errors.New("Stored usernames must be lowercase")
 	}
 	return nil
 }
 
 func New(username string, password []byte) (User, error) {
-	if err := ValidateUsername(username); err != nil {
+	username, err := NormalizeUsername(username)
+	if err != nil {
 		return User{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
@@ -41,7 +65,7 @@ func New(username string, password []byte) (User, error) {
 }
 
 func (user User) Validate() error {
-	if user.Version != 1 || ValidateUsername(user.Username) != nil {
+	if user.Version != 1 || validateStoredUsername(user.Username) != nil {
 		return errors.New("Invalid user record")
 	}
 	return crypto.ValidateIdentity(user.Identity)

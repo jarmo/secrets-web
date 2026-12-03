@@ -2,7 +2,7 @@ package cli
 
 import (
   "testing"
-  "github.com/jarmo/secrets-web/v3/cli/command"
+  "github.com/jarmo/secrets-web/v4/cli/command"
 )
 
 const version = "1.3.3.7"

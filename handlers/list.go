@@ -5,8 +5,8 @@ import (
 
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets/vault"
-  "github.com/jarmo/secrets-web/v3/session"
-  "github.com/jarmo/secrets-web/v3/templates"
+  "github.com/jarmo/secrets-web/v4/session"
+  "github.com/jarmo/secrets-web/v4/templates"
   "github.com/google/uuid"
 )
 

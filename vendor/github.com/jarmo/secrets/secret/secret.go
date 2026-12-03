@@ -2,7 +2,7 @@ package secret
 
 import (
   "fmt"
-  "github.com/satori/go.uuid"
+  "github.com/google/uuid"
 )
 
 type Secret struct {
@@ -12,7 +12,7 @@ type Secret struct {
 }
 
 func New(name, value string) Secret {
-  return Secret{uuid.NewV4(), name, value}
+  return Secret{uuid.New(), name, value}
 }
 
 func (secret Secret) String() string {

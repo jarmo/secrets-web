@@ -6,7 +6,7 @@ import (
 	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/secret"
 	"github.com/jarmo/secrets/vault"
-	"github.com/satori/go.uuid"
+	"github.com/google/uuid"
 )
 
 // AddSecret adds a secret to the latest vault contents under the writer lock.

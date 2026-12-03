@@ -7,7 +7,7 @@ import (
   "github.com/jarmo/secrets/vault/list"
   "github.com/jarmo/secrets/vault/delete"
   "github.com/jarmo/secrets/vault/edit"
-  "github.com/satori/go.uuid"
+  "github.com/google/uuid"
 )
 
 var ErrSecretNotFound = errors.New("Secret by specified id not found!")

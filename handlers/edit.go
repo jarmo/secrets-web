@@ -5,7 +5,7 @@ import (
   "github.com/google/uuid"
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets/storage"
-  "github.com/jarmo/secrets-web/v3/session"
+  "github.com/jarmo/secrets-web/v4/session"
 )
 
 func Edit(c *gin.Context) {

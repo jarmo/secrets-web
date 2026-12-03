@@ -11,18 +11,36 @@ import (
 )
 
 func DestroyUser(vaultPaths []string, usersDirectory, username string, actingKey *ecdh.PrivateKey) error {
+	_, err := DestroyUserWithReport(vaultPaths, usersDirectory, username, actingKey)
+	return err
+}
+
+// DestroyUserWithReport preserves strict preflight for actual vault members,
+// reporting unrelated invalid account candidates once across all vaults.
+func DestroyUserWithReport(vaultPaths []string, usersDirectory, username string, actingKey *ecdh.PrivateKey) (MembershipReport, error) {
+	var report MembershipReport
+	seen := make(map[string]bool)
+	collect := func(scanned MembershipReport) {
+		for _, issue := range scanned.SkippedAccounts {
+			if !seen[issue.Filename] {
+				report.SkippedAccounts = append(report.SkippedAccounts, issue)
+				seen[issue.Filename] = true
+			}
+		}
+	}
 	if len(vaultPaths) == 0 {
-		return errors.New("No configured vaults to verify user access against")
+		return report, errors.New("No configured vaults to verify user access against")
 	}
 	if actingKey == nil {
-		return errors.New("User authentication is required")
+		return report, errors.New("User authentication is required")
 	}
 	record, err := user.Load(usersDirectory, username)
 	if err != nil {
-		return err
+		return report, err
 	}
+	username = record.Username
 	if record.Identity.PublicKey == base64.StdEncoding.EncodeToString(actingKey.PublicKey().Bytes()) {
-		return errors.New("A user cannot destroy their own account")
+		return report, errors.New("A user cannot destroy their own account")
 	}
 
 	var affectedVaults []string
@@ -30,15 +48,16 @@ func DestroyUser(vaultPaths []string, usersDirectory, username string, actingKey
 	for _, vaultPath := range vaultPaths {
 		absolutePath, err := filepath.Abs(vaultPath)
 		if err != nil {
-			return err
+			return report, err
 		}
 		if checked[absolutePath] {
 			continue
 		}
 		checked[absolutePath] = true
-		users, err := ListUsersForUser(absolutePath, usersDirectory, actingKey)
+		users, scanned, err := ListUsersForUserWithReport(absolutePath, usersDirectory, actingKey)
+		collect(scanned)
 		if err != nil {
-			return fmt.Errorf("Cannot inspect vault %s: %w", absolutePath, err)
+			return report, fmt.Errorf("Cannot inspect vault %s: %w", absolutePath, err)
 		}
 		found := false
 		remainingUsers := 0
@@ -51,16 +70,18 @@ func DestroyUser(vaultPaths []string, usersDirectory, username string, actingKey
 		}
 		if found {
 			if remainingUsers == 0 {
-				return fmt.Errorf("Cannot destroy the last user of vault %s", absolutePath)
+				return report, fmt.Errorf("Cannot destroy the last user of vault %s", absolutePath)
 			}
 			affectedVaults = append(affectedVaults, absolutePath)
 		}
 	}
 
 	for _, vaultPath := range affectedVaults {
-		if err := RemoveUserForUser(vaultPath, usersDirectory, username, actingKey); err != nil {
-			return fmt.Errorf("Cannot remove user from vault %s: %w", vaultPath, err)
+		scanned, err := RemoveUserForUserWithReport(vaultPath, usersDirectory, username, actingKey, false)
+		collect(scanned)
+		if err != nil {
+			return report, fmt.Errorf("Cannot remove user from vault %s: %w", vaultPath, err)
 		}
 	}
-	return user.Destroy(usersDirectory, username)
+	return report, user.Destroy(usersDirectory, username)
 }

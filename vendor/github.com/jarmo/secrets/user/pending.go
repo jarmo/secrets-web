@@ -25,7 +25,8 @@ type pendingUser struct {
 }
 
 func CreatePending(directory, username string) (string, time.Time, error) {
-	if err := ValidateUsername(username); err != nil {
+	username, err := NormalizeUsername(username)
+	if err != nil {
 		return "", time.Time{}, err
 	}
 	if err := ensurePrivateDirectory(directory); err != nil {
@@ -72,6 +73,10 @@ func CreatePending(directory, username string) (string, time.Time, error) {
 }
 
 func Activate(directory, username, setupCode string, password []byte) error {
+	username, err := NormalizeUsername(username)
+	if err != nil {
+		return err
+	}
 	if err := ValidatePassword(password); err != nil {
 		return err
 	}
@@ -101,7 +106,7 @@ func Activate(directory, username, setupCode string, password []byte) error {
 }
 
 func loadPending(directory, username string) (pendingUser, error) {
-	if err := ValidateUsername(username); err != nil {
+	if err := validateStoredUsername(username); err != nil {
 		return pendingUser{}, err
 	}
 	data, err := readAccountFile(directory, pendingUserPath(directory, username), maxPendingFileSize,

@@ -166,7 +166,7 @@ github.com/gorilla/securecookie
 # github.com/gorilla/sessions v1.4.0
 ## explicit; go 1.23
 github.com/gorilla/sessions
-# github.com/jarmo/secrets v0.0.0-20261129151123-a22eb5f8ab6a
+# github.com/jarmo/secrets v0.0.0-20261203185908-d82efb3c696d
 ## explicit; go 1.27
 github.com/jarmo/secrets/crypto
 github.com/jarmo/secrets/internal/securefile
@@ -179,21 +179,13 @@ github.com/jarmo/secrets/vault/add
 github.com/jarmo/secrets/vault/delete
 github.com/jarmo/secrets/vault/edit
 github.com/jarmo/secrets/vault/list
-# github.com/jessevdk/go-assets v0.0.0-20160921144138-4f4301a06e15
-## explicit
-github.com/jessevdk/go-assets
 # github.com/json-iterator/go v1.1.12
 ## explicit; go 1.12
 github.com/json-iterator/go
-# github.com/juju/fslock v0.0.0-20160525022230-4d5c94c67b4b
-## explicit
-github.com/juju/fslock
 # github.com/klauspost/cpuid/v2 v2.4.2
 ## explicit; go 1.24.0
 github.com/klauspost/cpuid/v2
 github.com/klauspost/cpuid/v2/topology
-# github.com/kr/pretty v0.3.1
-## explicit; go 1.12
 # github.com/leodido/go-urn v1.5.0
 ## explicit; go 1.24.0
 github.com/leodido/go-urn
@@ -239,9 +231,6 @@ github.com/quic-go/quic-go/qlog
 github.com/quic-go/quic-go/qlogwriter
 github.com/quic-go/quic-go/qlogwriter/jsontext
 github.com/quic-go/quic-go/quicvarint
-# github.com/satori/go.uuid v1.2.0
-## explicit
-github.com/satori/go.uuid
 # github.com/tinylib/msgp v1.6.4
 ## explicit; go 1.24
 github.com/tinylib/msgp/msgp

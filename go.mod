@@ -1,4 +1,4 @@
-module github.com/jarmo/secrets-web/v3
+module github.com/jarmo/secrets-web/v4
 
 go 1.27
 
@@ -9,7 +9,7 @@ require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
-	github.com/jarmo/secrets v0.0.0-20261129151123-a22eb5f8ab6a
+	github.com/jarmo/secrets v0.0.0-20261203185908-d82efb3c696d
 )
 
 require (

@@ -18,11 +18,11 @@ import (
   "time"
 
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/v3/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v4/internal/diagnostics"
   "github.com/go-webauthn/webauthn/protocol"
   "github.com/go-webauthn/webauthn/webauthn"
-  "github.com/jarmo/secrets-web/v3/session"
-  "github.com/jarmo/secrets-web/v3/middleware"
+  "github.com/jarmo/secrets-web/v4/session"
+  "github.com/jarmo/secrets-web/v4/middleware"
   "github.com/jarmo/secrets/user"
 )
 
