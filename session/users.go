@@ -179,7 +179,7 @@ func (store *UserSessions) current(c *gin.Context, renew bool) (UserSession, boo
       cookie.Save()
       return UserSession{}, false
     }
-    userSession.PasswordReminder = account.Version == 1 || records.PasswordReminder(account, now)
+    userSession.PasswordReminder = records.PasswordReminder(account, now)
   }
   if renew {
     cookie.Set("userSession", id)

@@ -170,17 +170,15 @@ shasum -a 512 -c archive.zip.sha512
 
 Checksums verify integrity, not publisher authenticity. Alternatively, build from a trusted source revision.
 
-## Post-quantum migration
+## Migrating older accounts and vaults
 
-Successful password login upgrades a legacy account automatically. Opening a
-legacy vault attempts to upgrade it after all its recipients have upgraded;
-access remains available while migration is blocked. Merely listing vaults
-still does not decrypt their contents.
-
-Legacy passkey users are prompted to verify their password to upgrade their
-identity. After upgrading, existing passkey registrations are invalidated and
-must be enrolled again; other sessions tied to the old account fingerprint
-also become invalid. This changes encryption at rest, not WebAuthn signature
-algorithms or HTTPS configuration. Use the CLI's `pq-status` and `pq-migrate`
-commands for migration status and explicit migration attempts. Upgrade all
-clients and back up the account and vault directories before migration.
+Only hybrid X25519 and ML-KEM-1024 user accounts (format 2) and vaults
+(format 3) are supported. To migrate older accounts and vaults, use the latest
+[secrets-cli 10.x](https://github.com/jarmo/secrets-cli/releases) and, optionally,
+[secrets-web 5.x](https://github.com/jarmo/secrets-web/releases). Back up your
+account and vault files before migration. Use the 10.x CLI's `pq-status` and
+`pq-migrate` commands and verify that all users can open their migrated vaults
+before upgrading. Older password-based vaults must first be migrated using
+CLI 7.x. Users of classical accounts must authenticate with their passwords and re-enroll
+any previously registered passkeys during that migration. Existing hybrid
+accounts, vaults and passkeys need no further migration.

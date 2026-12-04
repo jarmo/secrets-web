@@ -31,14 +31,14 @@ func Login(usersDirectory string, active *session.UserSessions) gin.HandlerFunc 
     }
 
     if !middleware.AcquireAuth(c) { return }
-    _, err := user.Load(usersDirectory, usernames[0])
+    account, err := user.Load(usersDirectory, usernames[0])
     if err != nil {
       crypto.DummyIdentityUnlock([]byte(passwords[0]))
       diagnostics.Failure(c, "password_authentication_failed", err)
       showLoginError(c)
       return
     }
-    account, privateKey, err := user.Authenticate(usersDirectory, usernames[0], []byte(passwords[0]))
+    privateKey, err := account.Unlock([]byte(passwords[0]))
     if err != nil {
       diagnostics.Failure(c, "password_authentication_failed", err)
       showLoginError(c)

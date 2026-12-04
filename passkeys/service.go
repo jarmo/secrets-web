@@ -553,30 +553,10 @@ func (s *Service) Remove(active *session.UserSessions) gin.HandlerFunc {
   }
 }
 
-func (s *Service) VerifyPassword(active *session.UserSessions) gin.HandlerFunc {
+func (s *Service) VerifyPassword() gin.HandlerFunc {
   return func(c *gin.Context) {
     body, ok := s.decode(c)
     if !ok { return }
-    current := c.MustGet("userSession").(session.UserSession)
-    if !current.PrivateKey.Hybrid() {
-      // A legacy passkey cannot encrypt a fresh ML-KEM key under the password.
-      // Password confirmation supplies that password and replaces this session.
-      account, key, err := user.Authenticate(s.Store.Directory, current.Username, []byte(body.Password))
-      if err != nil {
-        fail(c, "password_confirmation_failed", err)
-        return
-      }
-      if !key.PublicKey().SameClassicalIdentity(current.PrivateKey.PublicKey()) {
-        fail(c, "password_confirmation_failed", errors.New("Account changed"))
-        return
-      }
-      if err := active.Login(c, account, key); err != nil {
-        fail(c, "session_creation_failed", err)
-        return
-      }
-      c.Status(http.StatusNoContent)
-      return
-    }
     account, _, err := s.currentAccount(c, body.Password)
     if err != nil {
       fail(c, "password_confirmation_failed", err)
