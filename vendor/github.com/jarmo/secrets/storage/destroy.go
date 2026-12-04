@@ -1,23 +1,22 @@
 package storage
 
 import (
-	"crypto/ecdh"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"path/filepath"
 
+	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/user"
 )
 
-func DestroyUser(vaultPaths []string, usersDirectory, username string, actingKey *ecdh.PrivateKey) error {
+func DestroyUser(vaultPaths []string, usersDirectory, username string, actingKey *crypto.IdentityPrivateKey) error {
 	_, err := DestroyUserWithReport(vaultPaths, usersDirectory, username, actingKey)
 	return err
 }
 
 // DestroyUserWithReport preserves strict preflight for actual vault members,
 // reporting unrelated invalid account candidates once across all vaults.
-func DestroyUserWithReport(vaultPaths []string, usersDirectory, username string, actingKey *ecdh.PrivateKey) (MembershipReport, error) {
+func DestroyUserWithReport(vaultPaths []string, usersDirectory, username string, actingKey *crypto.IdentityPrivateKey) (MembershipReport, error) {
 	var report MembershipReport
 	seen := make(map[string]bool)
 	collect := func(scanned MembershipReport) {
@@ -39,7 +38,11 @@ func DestroyUserWithReport(vaultPaths []string, usersDirectory, username string,
 		return report, err
 	}
 	username = record.Username
-	if record.Identity.PublicKey == base64.StdEncoding.EncodeToString(actingKey.PublicKey().Bytes()) {
+	public, err := record.Identity.ParsePublicKey()
+	if err != nil {
+		return report, err
+	}
+	if actingKey.PublicKey().SameClassicalIdentity(public) {
 		return report, errors.New("A user cannot destroy their own account")
 	}
 

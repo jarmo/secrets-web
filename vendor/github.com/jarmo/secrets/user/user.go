@@ -1,7 +1,6 @@
 package user
 
 import (
-	"crypto/ecdh"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -61,17 +60,23 @@ func New(username string, password []byte) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	return User{Version: 1, Username: username, Identity: identity}, nil
+	return User{Version: 2, Username: username, Identity: identity}, nil
 }
 
 func (user User) Validate() error {
-	if user.Version != 1 || validateStoredUsername(user.Username) != nil {
+	if (user.Version != 1 && user.Version != 2) || validateStoredUsername(user.Username) != nil {
 		return errors.New("Invalid user record")
 	}
-	return crypto.ValidateIdentity(user.Identity)
+	if err := crypto.ValidateIdentity(user.Identity); err != nil {
+		return err
+	}
+	if (user.Version == 2) != user.Identity.Hybrid() {
+		return errors.New("User version does not match identity format")
+	}
+	return nil
 }
 
-func (user User) Unlock(password []byte) (*ecdh.PrivateKey, error) {
+func (user User) Unlock(password []byte) (*crypto.IdentityPrivateKey, error) {
 	if err := user.Validate(); err != nil {
 		return nil, err
 	}
@@ -93,6 +98,7 @@ func (user User) ChangePassword(currentPassword, newPassword []byte) (User, erro
 		return User{}, err
 	}
 	user.Identity = identity
+	user.Version = 2
 	return user, nil
 }
 

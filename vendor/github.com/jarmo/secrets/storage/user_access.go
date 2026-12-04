@@ -1,15 +1,13 @@
 package storage
 
 import (
-	"crypto/ecdh"
-
 	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/user"
 )
 
 // AssociateUsername grants an active account access using its public identity.
 // The acting key must already have access; the target's password is not needed.
-func AssociateUsername(vaultPath string, privateKey *ecdh.PrivateKey, usersDirectory, username string) error {
+func AssociateUsername(vaultPath string, privateKey *crypto.IdentityPrivateKey, usersDirectory, username string) error {
 	record, err := user.Load(usersDirectory, username)
 	if err != nil {
 		return err
@@ -24,12 +22,12 @@ type MembershipReport struct {
 	UnknownRemoved  int
 }
 
-func ListUsersForUser(vaultPath, usersDirectory string, privateKey *ecdh.PrivateKey) ([]crypto.VaultUser, error) {
+func ListUsersForUser(vaultPath, usersDirectory string, privateKey *crypto.IdentityPrivateKey) ([]crypto.VaultUser, error) {
 	users, _, err := ListUsersForUserWithReport(vaultPath, usersDirectory, privateKey)
 	return users, err
 }
 
-func ListUsersForUserWithReport(vaultPath, usersDirectory string, privateKey *ecdh.PrivateKey) ([]crypto.VaultUser, MembershipReport, error) {
+func ListUsersForUserWithReport(vaultPath, usersDirectory string, privateKey *crypto.IdentityPrivateKey) ([]crypto.VaultUser, MembershipReport, error) {
 	shared, err := loadUserVault(vaultPath)
 	if err != nil {
 		return nil, MembershipReport{}, err
@@ -42,7 +40,7 @@ func ListUsersForUserWithReport(vaultPath, usersDirectory string, privateKey *ec
 	return users, report, err
 }
 
-func RemoveUserForUser(vaultPath, usersDirectory, username string, privateKey *ecdh.PrivateKey) error {
+func RemoveUserForUser(vaultPath, usersDirectory, username string, privateKey *crypto.IdentityPrivateKey) error {
 	_, err := RemoveUserForUserWithReport(vaultPath, usersDirectory, username, privateKey, false)
 	return err
 }
@@ -50,7 +48,7 @@ func RemoveUserForUser(vaultPath, usersDirectory, username string, privateKey *e
 // RemoveUserForUserWithReport keeps strict recipient resolution unless
 // removeUnknown is explicitly true. An empty username in recovery mode removes
 // only unresolved recipients. It never silently removes the last recipient.
-func RemoveUserForUserWithReport(vaultPath, usersDirectory, username string, privateKey *ecdh.PrivateKey, removeUnknown bool) (MembershipReport, error) {
+func RemoveUserForUserWithReport(vaultPath, usersDirectory, username string, privateKey *crypto.IdentityPrivateKey, removeUnknown bool) (MembershipReport, error) {
 	var report MembershipReport
 	if username != "" || !removeUnknown {
 		canonical, err := user.NormalizeUsername(username)

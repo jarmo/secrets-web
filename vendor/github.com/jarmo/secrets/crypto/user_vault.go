@@ -1,9 +1,8 @@
 package crypto
 
 import (
-	"crypto/ecdh"
 	"crypto/rand"
-	"encoding/base64"
+	"errors"
 
 	"github.com/jarmo/secrets/secret"
 )
@@ -12,8 +11,7 @@ func EncryptSharedForIdentity(identity Identity, secrets []secret.Secret) (Share
 	if err := ValidateIdentity(identity); err != nil {
 		return Shared{}, err
 	}
-	publicBytes, _ := base64.StdEncoding.DecodeString(identity.PublicKey)
-	publicKey, err := ecdh.X25519().NewPublicKey(publicBytes)
+	publicKey, err := identity.ParsePublicKey()
 	if err != nil {
 		return Shared{}, err
 	}
@@ -22,7 +20,11 @@ func EncryptSharedForIdentity(identity Identity, secrets []secret.Secret) (Share
 		return Shared{}, err
 	}
 	defer wipeShared(vaultKey[:])
-	wrapped, err := wrapSharedKey(publicKey, vaultKey)
+	if !publicKey.Hybrid() {
+		return Shared{}, errors.New("Vault owner must upgrade their account with their password before initializing a post-quantum vault")
+	}
+	const version = 3
+	wrapped, err := wrapIdentityKey(publicKey, vaultKey, version)
 	if err != nil {
 		return Shared{}, err
 	}
@@ -30,5 +32,5 @@ func EncryptSharedForIdentity(identity Identity, secrets []secret.Secret) (Share
 	if err != nil {
 		return Shared{}, err
 	}
-	return Shared{Version: 2, Data: data, Nonce: nonce, Users: []SharedUser{{Name: identityUserName(vaultKey, publicKey), VaultKey: wrapped}}}, nil
+	return Shared{Version: version, Data: data, Nonce: nonce, Users: []SharedUser{{Name: identityUserName(vaultKey, publicKey, version), VaultKey: wrapped}}}, nil
 }

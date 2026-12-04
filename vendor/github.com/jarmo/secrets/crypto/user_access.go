@@ -1,9 +1,7 @@
 package crypto
 
 import (
-	"crypto/ecdh"
 	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 )
@@ -19,10 +17,10 @@ type VaultUser struct {
 
 type vaultRecipient struct {
 	name      string
-	publicKey *ecdh.PublicKey
+	publicKey *IdentityPublicKey
 }
 
-func ListSharedUsersForUser(privateKey *ecdh.PrivateKey, shared Shared, identities []NamedIdentity) ([]VaultUser, error) {
+func ListSharedUsersForUser(privateKey *IdentityPrivateKey, shared Shared, identities []NamedIdentity) ([]VaultUser, error) {
 	vaultKey, err := unlockIdentity(privateKey, shared)
 	if err != nil {
 		return nil, err
@@ -49,7 +47,7 @@ func listSharedUsers(vaultKey *[32]byte, shared Shared, identities []NamedIdenti
 	return users, nil
 }
 
-func RemoveSharedIdentityForUser(privateKey *ecdh.PrivateKey, shared Shared, username string, identities []NamedIdentity) (Shared, error) {
+func RemoveSharedIdentityForUser(privateKey *IdentityPrivateKey, shared Shared, username string, identities []NamedIdentity) (Shared, error) {
 	vaultKey, err := unlockIdentity(privateKey, shared)
 	if err != nil {
 		return Shared{}, err
@@ -63,7 +61,7 @@ func RemoveSharedIdentityForUser(privateKey *ecdh.PrivateKey, shared Shared, use
 // while rotating the vault key. An empty username removes only unknown recipients.
 // A nonempty username must identify a known recipient; unknown names cannot be
 // inferred from opaque recipient identifiers.
-func RemoveSharedIdentityAndUnknownForUser(privateKey *ecdh.PrivateKey, shared Shared, username string, identities []NamedIdentity) (Shared, int, error) {
+func RemoveSharedIdentityAndUnknownForUser(privateKey *IdentityPrivateKey, shared Shared, username string, identities []NamedIdentity) (Shared, int, error) {
 	vaultKey, err := unlockIdentity(privateKey, shared)
 	if err != nil {
 		return Shared{}, 0, err
@@ -73,7 +71,7 @@ func RemoveSharedIdentityAndUnknownForUser(privateKey *ecdh.PrivateKey, shared S
 }
 
 // A non-nil actingPublicKey opts in to unknown-recipient recovery.
-func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, identities []NamedIdentity, actingPublicKey *ecdh.PublicKey) (Shared, int, error) {
+func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, identities []NamedIdentity, actingPublicKey *IdentityPublicKey) (Shared, int, error) {
 	recipients, unknown, err := resolveVaultRecipients(vaultKey, shared, identities)
 	if err != nil {
 		return Shared{}, 0, err
@@ -87,7 +85,7 @@ func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, id
 		// after authentication. An explicit self-removal remains possible.
 		actingResolved := false
 		for _, recipient := range recipients {
-			if actingPublicKey.Equal(recipient.publicKey) {
+			if (shared.Version == 2 && actingPublicKey.SameClassicalIdentity(recipient.publicKey)) || (shared.Version == 3 && actingPublicKey.Equal(recipient.publicKey)) {
 				actingResolved = true
 				break
 			}
@@ -137,11 +135,11 @@ func rotateSharedRecipients(vaultKey *[32]byte, shared Shared, recipients []vaul
 	defer wipeShared(newVaultKey[:])
 	updated := Shared{Version: shared.Version}
 	for _, recipient := range recipients {
-		wrapped, err := wrapSharedKey(recipient.publicKey, newVaultKey)
+		wrapped, err := wrapIdentityKey(recipient.publicKey, newVaultKey, updated.Version)
 		if err != nil {
 			return Shared{}, err
 		}
-		updated.Users = append(updated.Users, SharedUser{Name: identityUserName(newVaultKey, recipient.publicKey), VaultKey: wrapped})
+		updated.Users = append(updated.Users, SharedUser{Name: identityUserName(newVaultKey, recipient.publicKey, updated.Version), VaultKey: wrapped})
 	}
 	updated.Data, updated.Nonce, err = encryptSharedData(newVaultKey, secrets)
 	if err != nil {
@@ -160,12 +158,14 @@ func resolveVaultRecipients(vaultKey *[32]byte, shared Shared, identities []Name
 		if err := ValidateIdentity(identity.Identity); err != nil {
 			return nil, 0, err
 		}
-		publicBytes, _ := base64.StdEncoding.DecodeString(identity.Identity.PublicKey)
-		publicKey, err := ecdh.X25519().NewPublicKey(publicBytes)
+		publicKey, err := identity.Identity.ParsePublicKey()
 		if err != nil {
 			return nil, 0, err
 		}
-		identifier := identityUserName(vaultKey, publicKey)
+		if shared.Version == 3 && !publicKey.Hybrid() {
+			continue
+		}
+		identifier := identityUserName(vaultKey, publicKey, shared.Version)
 		if !memberIDs[identifier] {
 			continue
 		}

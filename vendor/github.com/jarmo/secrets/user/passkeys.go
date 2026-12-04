@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ecdh"
+
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/internal/securefile"
 )
 
@@ -129,7 +130,7 @@ func (records PasskeyRecords) validate() error {
 	seen := make(map[string]bool)
 	for _, key := range records.Keys {
 		id, err := base64.RawURLEncoding.Strict().DecodeString(key.ID)
-		if err != nil || len(id) == 0 || len(id) > 1024 || seen[key.ID] || key.Name == "" || len(key.Name) > 128 || !json.Valid(key.Credential) || len(key.Nonce) != 12 || len(key.EncryptedKey) != 48 {
+		if err != nil || len(id) == 0 || len(id) > 1024 || seen[key.ID] || key.Name == "" || len(key.Name) > 128 || !json.Valid(key.Credential) || len(key.Nonce) != 12 || (len(key.EncryptedKey) != 48 && len(key.EncryptedKey) != 112) {
 			return errors.New("Invalid passkey record")
 		}
 		seen[key.ID] = true
@@ -197,10 +198,10 @@ func (records PasskeyRecords) PasswordReminder(account User, now time.Time) bool
 	return records.PasswordFingerprint != account.Fingerprint() || records.LastPasswordVerification.IsZero() || records.LastPasswordVerification.After(now) || now.Sub(records.LastPasswordVerification) >= PasswordReminderInterval
 }
 
-// NewPasskey wraps the existing X25519 private key using high-entropy PRF
+// NewPasskey wraps the complete identity private key using high-entropy PRF
 // output. The domain-separated HMAC KDF and AEAD bind it to the account,
 // origin and credential ID. Never persist the PRF result itself.
-func (store PasskeyStore) NewPasskey(account User, privateKey *ecdh.PrivateKey, id, name string, credential json.RawMessage, prf []byte) (Passkey, error) {
+func (store PasskeyStore) NewPasskey(account User, privateKey *crypto.IdentityPrivateKey, id, name string, credential json.RawMessage, prf []byte) (Passkey, error) {
 	if privateKey == nil || base64.StdEncoding.EncodeToString(privateKey.PublicKey().Bytes()) != account.Identity.PublicKey {
 		return Passkey{}, errors.New("Passkey identity mismatch")
 	}
@@ -217,12 +218,16 @@ func (store PasskeyStore) NewPasskey(account User, privateKey *ecdh.PrivateKey, 
 	return Passkey{ID: id, Name: name, CreatedAt: time.Now().UTC(), Credential: credential, Nonce: nonce, EncryptedKey: box.Seal(nil, nonce, plain, associated)}, nil
 }
 
-func (store PasskeyStore) Unlock(account User, key Passkey, prf []byte) (*ecdh.PrivateKey, error) {
+func (store PasskeyStore) Unlock(account User, key Passkey, prf []byte) (*crypto.IdentityPrivateKey, error) {
 	box, associated, err := store.passkeyCipher(account, key.ID, prf)
 	if err != nil {
 		return nil, err
 	}
-	if len(key.Nonce) != box.NonceSize() || len(key.EncryptedKey) != 32+box.Overhead() {
+	size := 32
+	if account.Version == 2 {
+		size = 96
+	}
+	if len(key.Nonce) != box.NonceSize() || len(key.EncryptedKey) != size+box.Overhead() {
 		return nil, errors.New("Invalid passkey ciphertext")
 	}
 	plain, err := box.Open(nil, key.Nonce, key.EncryptedKey, associated)
@@ -230,7 +235,7 @@ func (store PasskeyStore) Unlock(account User, key Passkey, prf []byte) (*ecdh.P
 		return nil, errors.New("Unable to unlock passkey")
 	}
 	defer clear(plain)
-	privateKey, err := ecdh.X25519().NewPrivateKey(plain)
+	privateKey, err := crypto.NewIdentityPrivateKey(plain)
 	if err != nil || base64.StdEncoding.EncodeToString(privateKey.PublicKey().Bytes()) != account.Identity.PublicKey {
 		return nil, errors.New("Passkey identity mismatch")
 	}

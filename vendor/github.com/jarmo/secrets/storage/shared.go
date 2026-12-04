@@ -16,7 +16,7 @@ func vaultVersion(data []byte) (int, error) {
 	if header.Version == 0 {
 		return 0, crypto.ErrLegacyVault
 	}
-	if header.Version != 2 {
+	if header.Version != 2 && header.Version != 3 {
 		return 0, fmt.Errorf("Unsupported vault version: %d", header.Version)
 	}
 	return header.Version, nil
@@ -28,5 +28,3 @@ func initializeVaultFile(path string, data []byte) error {
 	}
 	return securefile.WriteExclusive(path, data, 0600, false)
 }
-
-

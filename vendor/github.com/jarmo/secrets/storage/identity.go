@@ -1,20 +1,19 @@
 package storage
 
 import (
-	"crypto/ecdh"
 	"encoding/json"
 
 	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/secret"
 )
 
-func AssociateUserForUser(path string, privateKey *ecdh.PrivateKey, identity crypto.Identity) error {
+func AssociateUserForUser(path string, privateKey *crypto.IdentityPrivateKey, identity crypto.Identity) error {
 	return updateVault(path, func(shared crypto.Shared) (crypto.Shared, error) {
 		return crypto.AssociateIdentityForUser(privateKey, shared, identity)
 	})
 }
 
-func CanAccessForUser(path string, privateKey *ecdh.PrivateKey) error {
+func CanAccessForUser(path string, privateKey *crypto.IdentityPrivateKey) error {
 	shared, err := loadUserVault(path)
 	if err != nil {
 		return err
@@ -22,7 +21,7 @@ func CanAccessForUser(path string, privateKey *ecdh.PrivateKey) error {
 	return crypto.CanAccessSharedForUser(privateKey, shared)
 }
 
-func ReadForUser(path string, privateKey *ecdh.PrivateKey) ([]secret.Secret, error) {
+func ReadForUser(path string, privateKey *crypto.IdentityPrivateKey) ([]secret.Secret, error) {
 	shared, err := loadUserVault(path)
 	if err != nil {
 		return nil, err
@@ -30,9 +29,27 @@ func ReadForUser(path string, privateKey *ecdh.PrivateKey) ([]secret.Secret, err
 	return crypto.DecryptSharedForUser(privateKey, shared)
 }
 
+// ReadForUserWithMigration preserves normal read access if migration is blocked
+// or fails. migrationErr is separate from the authenticated read error so clients
+// can report it without discarding valid plaintext. A v3 read does not scan accounts.
+func ReadForUserWithMigration(path, usersDirectory string, key *crypto.IdentityPrivateKey) (secrets []secret.Secret, migrationErr, err error) {
+	shared, err := loadUserVault(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	secrets, err = crypto.DecryptSharedForUser(key, shared)
+	if err != nil {
+		return nil, nil, err
+	}
+	if shared.Version == 2 && key.Hybrid() {
+		_, migrationErr = MigrateVault(path, usersDirectory, key)
+	}
+	return secrets, migrationErr, nil
+}
+
 // WriteForUser replaces all secrets. Use AddSecret, EditSecret or DeleteSecret
 // for incremental changes, so a stale snapshot cannot overwrite other updates.
-func WriteForUser(path string, privateKey *ecdh.PrivateKey, secrets []secret.Secret) error {
+func WriteForUser(path string, privateKey *crypto.IdentityPrivateKey, secrets []secret.Secret) error {
 	return updateVault(path, func(shared crypto.Shared) (crypto.Shared, error) {
 		return crypto.ReencryptSharedForUser(privateKey, shared, secrets)
 	})

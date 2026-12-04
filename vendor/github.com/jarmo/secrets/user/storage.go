@@ -1,12 +1,12 @@
 package user
 
 import (
-	"crypto/ecdh"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 
+	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/internal/securefile"
 )
 
@@ -55,16 +55,44 @@ func loadStoredAccount(directory, username string) (User, error) {
 	return user, user.Validate()
 }
 
-func Authenticate(directory, username string, password []byte) (User, *ecdh.PrivateKey, error) {
-	user, err := Load(directory, username)
+// Authenticate upgrades a legacy account only after successful password
+// authentication, using the existing account lock and atomic replacement.
+// A password is required; a legacy passkey alone cannot re-encrypt the account.
+func Authenticate(directory, username string, password []byte) (User, *crypto.IdentityPrivateKey, error) {
+	account, err := Load(directory, username)
 	if err != nil {
 		return User{}, nil, err
 	}
-	privateKey, err := user.Unlock(password)
+	if account.Version == 2 {
+		key, err := account.Unlock(password)
+		if err != nil {
+			return User{}, nil, err
+		}
+		return account, key, nil
+	}
+	lock, err := lockAccount(directory, account.Username)
 	if err != nil {
 		return User{}, nil, err
 	}
-	return user, privateKey, nil
+	defer lock.Unlock()
+	// Another process may have upgraded or changed the account in the meantime.
+	account, err = Load(directory, account.Username)
+	if err != nil {
+		return User{}, nil, err
+	}
+	identity, key, err := crypto.UpgradeIdentity(password, account.Identity)
+	if err != nil {
+		return User{}, nil, err
+	}
+	if account.Version == 2 {
+		return account, key, nil
+	}
+	account.Identity = identity
+	account.Version = 2
+	if err := replaceAccount(directory, account); err != nil {
+		return User{}, nil, err
+	}
+	return account, key, nil
 }
 
 func ChangePassword(directory, username string, currentPassword, newPassword []byte) error {
@@ -85,6 +113,10 @@ func ChangePassword(directory, username string, currentPassword, newPassword []b
 	if err != nil {
 		return err
 	}
+	return replaceAccount(directory, updated)
+}
+
+func replaceAccount(directory string, updated User) error {
 	data, err := json.MarshalIndent(updated, "", "  ")
 	if err != nil {
 		return err
@@ -93,7 +125,7 @@ func ChangePassword(directory, username string, currentPassword, newPassword []b
 	if err != nil {
 		return err
 	}
-	return securefile.ReplacePrivate(userPath(directory, username), data, mode, ".user-*")
+	return securefile.ReplacePrivate(userPath(directory, updated.Username), data, mode, ".user-*")
 }
 
 func userPath(directory, username string) string {
