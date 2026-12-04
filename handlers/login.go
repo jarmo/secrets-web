@@ -7,11 +7,11 @@ import (
   "github.com/jarmo/secrets/crypto"
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/v4/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v5/internal/diagnostics"
   "github.com/jarmo/secrets/user"
-  "github.com/jarmo/secrets-web/v4/middleware"
-  "github.com/jarmo/secrets-web/v4/session"
-  "github.com/jarmo/secrets-web/v4/templates"
+  "github.com/jarmo/secrets-web/v5/middleware"
+  "github.com/jarmo/secrets-web/v5/session"
+  "github.com/jarmo/secrets-web/v5/templates"
 )
 
 func Login(usersDirectory string, active *session.UserSessions) gin.HandlerFunc {

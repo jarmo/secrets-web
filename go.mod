@@ -1,4 +1,4 @@
-module github.com/jarmo/secrets-web/v4
+module github.com/jarmo/secrets-web/v5
 
 go 1.27
 

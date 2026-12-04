@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jarmo/secrets-web/v4/internal/diagnostics"
+	"github.com/jarmo/secrets-web/v5/internal/diagnostics"
 )
 
 // Cap writes before parsing multipart or form data into memory.

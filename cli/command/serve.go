@@ -8,9 +8,9 @@ import (
   "strings"
   "strconv"
 
-  "github.com/jarmo/secrets-web/v4/router"
-  "github.com/jarmo/secrets-web/v4/internal/diagnostics"
-  "github.com/jarmo/secrets-web/v4/passkeys"
+  "github.com/jarmo/secrets-web/v5/router"
+  "github.com/jarmo/secrets-web/v5/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v5/passkeys"
   "github.com/jarmo/secrets/storage/path"
 )
 

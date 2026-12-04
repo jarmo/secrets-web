@@ -5,9 +5,9 @@ import (
 
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/v4/middleware"
-  "github.com/jarmo/secrets-web/v4/session"
-  "github.com/jarmo/secrets-web/v4/templates"
+  "github.com/jarmo/secrets-web/v5/middleware"
+  "github.com/jarmo/secrets-web/v5/session"
+  "github.com/jarmo/secrets-web/v5/templates"
 )
 
 func PasswordReminder(c *gin.Context) {

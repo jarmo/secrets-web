@@ -4,10 +4,10 @@ import (
   "net/http"
 
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/v4/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v5/internal/diagnostics"
   "github.com/jarmo/secrets/storage"
   "github.com/jarmo/secrets/storage/path"
-  "github.com/jarmo/secrets-web/v4/session"
+  "github.com/jarmo/secrets-web/v5/session"
 )
 
 func VaultAccess(source path.VaultSource, usersDirectory string) gin.HandlerFunc {

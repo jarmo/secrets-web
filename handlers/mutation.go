@@ -5,11 +5,11 @@ import (
   "net/http"
 
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/v4/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v5/internal/diagnostics"
   "github.com/jarmo/secrets/storage"
   "github.com/jarmo/secrets/vault"
-  "github.com/jarmo/secrets-web/v4/session"
-  "github.com/jarmo/secrets-web/v4/redirect"
+  "github.com/jarmo/secrets-web/v5/session"
+  "github.com/jarmo/secrets-web/v5/redirect"
 )
 
 func finishMutation(c *gin.Context, sessionVault session.Vault, err error, message string) {
