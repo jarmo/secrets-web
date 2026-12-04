@@ -13,8 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"crypto/ecdh"
 
+	"github.com/jarmo/secrets/crypto"
 	"github.com/jarmo/secrets/user"
 	"github.com/jarmo/secrets/secret"
 	"github.com/jarmo/secrets/storage"
@@ -30,7 +30,7 @@ type userWebTestFixture struct {
 	productionPath  string
 	developmentPath string
 	otherPath       string
-	ownerKey        *ecdh.PrivateKey
+	ownerKey        *crypto.IdentityPrivateKey
 }
 
 func newUserWebTestFixture(t *testing.T) *userWebTestFixture {

@@ -169,3 +169,18 @@ shasum -a 512 -c archive.zip.sha512
 ```
 
 Checksums verify integrity, not publisher authenticity. Alternatively, build from a trusted source revision.
+
+## Post-quantum migration
+
+Successful password login upgrades a legacy account automatically. Opening a
+legacy vault attempts to upgrade it after all its recipients have upgraded;
+access remains available while migration is blocked. Merely listing vaults
+still does not decrypt their contents.
+
+Legacy passkey users are prompted to verify their password to upgrade their
+identity. After upgrading, existing passkey registrations are invalidated and
+must be enrolled again; other sessions tied to the old account fingerprint
+also become invalid. This changes encryption at rest, not WebAuthn signature
+algorithms or HTTPS configuration. Use the CLI's `pq-status` and `pq-migrate`
+commands for migration status and explicit migration attempts. Upgrade all
+clients and back up the account and vault directories before migration.

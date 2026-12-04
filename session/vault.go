@@ -1,9 +1,9 @@
 package session
 
 import (
-  "crypto/ecdh"
   "net/url"
 
+  "github.com/jarmo/secrets/crypto"
   "github.com/jarmo/secrets/secret"
 )
 
@@ -11,7 +11,7 @@ type Vault struct {
   Name string
   Path string
   Secrets []secret.Secret
-  UserKey *ecdh.PrivateKey
+  UserKey *crypto.IdentityPrivateKey
 }
 
 func (vault Vault) URL() string {

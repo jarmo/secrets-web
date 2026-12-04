@@ -1,7 +1,6 @@
 package session
 
 import (
-  "crypto/ecdh"
   "bytes"
   "encoding/base64"
   "net/http"
@@ -11,6 +10,7 @@ import (
   "testing"
   "time"
 
+  "github.com/jarmo/secrets/crypto"
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets/user"
 )
@@ -127,7 +127,7 @@ func TestUserSessionsLogoutInvalidatesAll(t *testing.T) {
   }
 }
 
-func newSessionTestAccount(t *testing.T) (string, user.User, *ecdh.PrivateKey) {
+func newSessionTestAccount(t *testing.T) (string, user.User, *crypto.IdentityPrivateKey) {
   t.Helper()
   directory := filepath.Join(t.TempDir(), "users")
   if err := user.Register(directory, "bob", []byte("original password 123")); err != nil {

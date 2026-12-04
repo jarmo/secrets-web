@@ -1,0 +1,17 @@
+{
+  "Version": 1,
+  "Username": "bob",
+  "Identity": {
+    "PublicKey": "zo060cy2M+x7cMF4FKXHbs0CloUFDTRHRboFhw5YfVk=",
+    "PrivateKey": {
+      "Data": "3S9qZ05mz6IiHiyJcngXLytpYi8Hhq1iR5+i1Snv5IdbaPCuKQktNRIBLvcy2LtZ",
+      "Nonce": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYW",
+      "Salt": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw=",
+      "Params": {
+        "Time": 3,
+        "Memory": 65536,
+        "Threads": 4
+      }
+    }
+  }
+}

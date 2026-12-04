@@ -10,7 +10,7 @@ import (
   "github.com/jarmo/secrets-web/v4/session"
 )
 
-func VaultAccess(source path.VaultSource) gin.HandlerFunc {
+func VaultAccess(source path.VaultSource, usersDirectory string) gin.HandlerFunc {
   return func(c *gin.Context) {
     userSession := c.MustGet("userSession").(session.UserSession)
     vaultName := c.Param("vaultName")
@@ -20,7 +20,8 @@ func VaultAccess(source path.VaultSource) gin.HandlerFunc {
       c.AbortWithStatus(http.StatusNotFound)
       return
     }
-    secrets, err := storage.ReadForUser(vaultPath, userSession.PrivateKey)
+    secrets, migrationErr, err := storage.ReadForUserWithMigration(vaultPath, usersDirectory, userSession.PrivateKey)
+    if migrationErr != nil { diagnostics.Failure(c, "vault_pq_migration_failed", migrationErr) }
     if err != nil {
       diagnostics.Failure(c, "vault_read_failed", err)
       c.AbortWithStatus(http.StatusNotFound)

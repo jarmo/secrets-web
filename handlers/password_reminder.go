@@ -18,6 +18,7 @@ func PasswordReminder(c *gin.Context) {
   }
   c.HTML(http.StatusOK, templates.Path("verify_password"), gin.H{
     "authPage": true,
+    "pqUpgrade": !current.PrivateKey.Hybrid(),
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),
   })
 }

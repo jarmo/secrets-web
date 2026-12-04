@@ -1,7 +1,6 @@
 package session
 
 import (
-  "crypto/ecdh"
   "crypto/rand"
   "crypto/sha256"
   "crypto/subtle"
@@ -10,6 +9,7 @@ import (
   "sync"
   "time"
 
+  "github.com/jarmo/secrets/crypto"
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets-web/v4/internal/diagnostics"
@@ -22,7 +22,7 @@ type UserSession struct {
   passkeyOrigin string
   passkeyID string
   passkeyFingerprint [sha256.Size]byte
-  PrivateKey *ecdh.PrivateKey
+  PrivateKey *crypto.IdentityPrivateKey
   identityFingerprint [sha256.Size]byte
   tabTokenHash [sha256.Size]byte
   expiresAt time.Time
@@ -38,11 +38,11 @@ func NewUserSessions(usersDirectory string) *UserSessions {
   return &UserSessions{active: make(map[string]UserSession), usersDirectory: usersDirectory}
 }
 
-func (store *UserSessions) Login(c *gin.Context, account user.User, privateKey *ecdh.PrivateKey) error {
+func (store *UserSessions) Login(c *gin.Context, account user.User, privateKey *crypto.IdentityPrivateKey) error {
   return store.login(c, account, privateKey, "", user.Passkey{})
 }
 
-func (store *UserSessions) LoginWithPasskey(c *gin.Context, account user.User, privateKey *ecdh.PrivateKey, origin string, key user.Passkey) error {
+func (store *UserSessions) LoginWithPasskey(c *gin.Context, account user.User, privateKey *crypto.IdentityPrivateKey, origin string, key user.Passkey) error {
   if origin == "" || key.ID == "" {
     return errors.New("Missing passkey identity")
   }
@@ -53,7 +53,7 @@ func passkeyFingerprint(key user.Passkey) [sha256.Size]byte {
   return sha256.Sum256(append(append([]byte(nil), key.Nonce...), key.EncryptedKey...))
 }
 
-func (store *UserSessions) login(c *gin.Context, account user.User, privateKey *ecdh.PrivateKey, origin string, key user.Passkey) error {
+func (store *UserSessions) login(c *gin.Context, account user.User, privateKey *crypto.IdentityPrivateKey, origin string, key user.Passkey) error {
   if privateKey == nil {
     return errors.New("Missing user key")
   }
@@ -179,7 +179,7 @@ func (store *UserSessions) current(c *gin.Context, renew bool) (UserSession, boo
       cookie.Save()
       return UserSession{}, false
     }
-    userSession.PasswordReminder = records.PasswordReminder(account, now)
+    userSession.PasswordReminder = account.Version == 1 || records.PasswordReminder(account, now)
   }
   if renew {
     cookie.Set("userSession", id)

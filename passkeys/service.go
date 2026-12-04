@@ -4,7 +4,6 @@ package passkeys
 
 import (
   "bytes"
-  "crypto/ecdh"
   "crypto/rand"
   "crypto/sha256"
   "encoding/base64"
@@ -17,6 +16,7 @@ import (
   "sync"
   "time"
 
+  "github.com/jarmo/secrets/crypto"
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets-web/v4/internal/diagnostics"
   "github.com/go-webauthn/webauthn/protocol"
@@ -215,9 +215,11 @@ func credentialID(credential *webauthn.Credential) string {
   return base64.RawURLEncoding.EncodeToString(credential.ID)
 }
 
-func (s *Service) currentAccount(c *gin.Context, password string) (user.User, *ecdh.PrivateKey, error) {
+func (s *Service) currentAccount(c *gin.Context, password string) (user.User, *crypto.IdentityPrivateKey, error) {
   current := c.MustGet("userSession").(session.UserSession)
-  account, key, err := user.Authenticate(s.Store.Directory, current.Username, []byte(password))
+  account, err := user.Load(s.Store.Directory, current.Username)
+  if err != nil { return account, nil, err }
+  key, err := account.Unlock([]byte(password))
   if err != nil {
     return account, nil, err
   }
@@ -471,7 +473,7 @@ func (s *Service) FinishLogin(active *session.UserSessions) gin.HandlerFunc {
       return
     }
     defer clear(prf)
-    var privateKey *ecdh.PrivateKey
+    var privateKey *crypto.IdentityPrivateKey
     var used user.Passkey
     failureReason := "passkey_login_update_failed"
     err = s.Store.Update(account, func(records *user.PasskeyRecords) error {
@@ -551,26 +553,44 @@ func (s *Service) Remove(active *session.UserSessions) gin.HandlerFunc {
   }
 }
 
-func (s *Service) VerifyPassword(c *gin.Context) {
-  body, ok := s.decode(c)
-  if !ok {
-    return
-  }
-  account, _, err := s.currentAccount(c, body.Password)
-  if err != nil {
-    fail(c, "password_confirmation_failed", err)
-    return
-  }
-  err = s.Store.Update(account, func(records *user.PasskeyRecords) error {
-    if len(records.Keys) == 0 {
-      return errors.New("No passkeys enrolled")
+func (s *Service) VerifyPassword(active *session.UserSessions) gin.HandlerFunc {
+  return func(c *gin.Context) {
+    body, ok := s.decode(c)
+    if !ok { return }
+    current := c.MustGet("userSession").(session.UserSession)
+    if !current.PrivateKey.Hybrid() {
+      // A legacy passkey cannot encrypt a fresh ML-KEM key under the password.
+      // Password confirmation supplies that password and replaces this session.
+      account, key, err := user.Authenticate(s.Store.Directory, current.Username, []byte(body.Password))
+      if err != nil {
+        fail(c, "password_confirmation_failed", err)
+        return
+      }
+      if !key.PublicKey().SameClassicalIdentity(current.PrivateKey.PublicKey()) {
+        fail(c, "password_confirmation_failed", errors.New("Account changed"))
+        return
+      }
+      if err := active.Login(c, account, key); err != nil {
+        fail(c, "session_creation_failed", err)
+        return
+      }
+      c.Status(http.StatusNoContent)
+      return
     }
-    records.VerifyPassword(account, time.Now())
-    return nil
-  })
-  if err != nil {
-    fail(c, "password_verification_record_failed", err)
-    return
+    account, _, err := s.currentAccount(c, body.Password)
+    if err != nil {
+      fail(c, "password_confirmation_failed", err)
+      return
+    }
+    err = s.Store.Update(account, func(records *user.PasskeyRecords) error {
+      if len(records.Keys) == 0 { return errors.New("No passkeys enrolled") }
+      records.VerifyPassword(account, time.Now())
+      return nil
+    })
+    if err != nil {
+      fail(c, "password_verification_record_failed", err)
+      return
+    }
+    c.Status(http.StatusNoContent)
   }
-  c.Status(http.StatusNoContent)
 }
