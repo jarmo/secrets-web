@@ -29,24 +29,6 @@ func ReadForUser(path string, privateKey *crypto.IdentityPrivateKey) ([]secret.S
 	return crypto.DecryptSharedForUser(privateKey, shared)
 }
 
-// ReadForUserWithMigration preserves normal read access if migration is blocked
-// or fails. migrationErr is separate from the authenticated read error so clients
-// can report it without discarding valid plaintext. A v3 read does not scan accounts.
-func ReadForUserWithMigration(path, usersDirectory string, key *crypto.IdentityPrivateKey) (secrets []secret.Secret, migrationErr, err error) {
-	shared, err := loadUserVault(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	secrets, err = crypto.DecryptSharedForUser(key, shared)
-	if err != nil {
-		return nil, nil, err
-	}
-	if shared.Version == 2 && key.Hybrid() {
-		_, migrationErr = MigrateVault(path, usersDirectory, key)
-	}
-	return secrets, migrationErr, nil
-}
-
 // WriteForUser replaces all secrets. Use AddSecret, EditSecret or DeleteSecret
 // for incremental changes, so a stale snapshot cannot overwrite other updates.
 func WriteForUser(path string, privateKey *crypto.IdentityPrivateKey, secrets []secret.Secret) error {

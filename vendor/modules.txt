@@ -166,7 +166,7 @@ github.com/gorilla/securecookie
 # github.com/gorilla/sessions v1.4.0
 ## explicit; go 1.23
 github.com/gorilla/sessions
-# github.com/jarmo/secrets v0.0.0-20261204113040-9c69867b36b3
+# github.com/jarmo/secrets v0.0.0-20261204125212-45b0a35e049b
 ## explicit; go 1.27
 github.com/jarmo/secrets/crypto
 github.com/jarmo/secrets/internal/securefile

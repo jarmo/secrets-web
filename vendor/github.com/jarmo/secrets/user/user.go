@@ -64,14 +64,14 @@ func New(username string, password []byte) (User, error) {
 }
 
 func (user User) Validate() error {
-	if (user.Version != 1 && user.Version != 2) || validateStoredUsername(user.Username) != nil {
+	if user.Version == 1 {
+		return errors.New("Legacy user account; migrate using secrets-cli 10.x or secrets-web 5.x")
+	}
+	if user.Version != 2 || validateStoredUsername(user.Username) != nil {
 		return errors.New("Invalid user record")
 	}
 	if err := crypto.ValidateIdentity(user.Identity); err != nil {
 		return err
-	}
-	if (user.Version == 2) != user.Identity.Hybrid() {
-		return errors.New("User version does not match identity format")
 	}
 	return nil
 }
@@ -98,7 +98,6 @@ func (user User) ChangePassword(currentPassword, newPassword []byte) (User, erro
 		return User{}, err
 	}
 	user.Identity = identity
-	user.Version = 2
 	return user, nil
 }
 

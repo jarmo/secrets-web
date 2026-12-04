@@ -1,7 +1,6 @@
 package crypto
 
 import (
-	"crypto/ecdh"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,7 +14,7 @@ import (
 	"golang.org/x/crypto/nacl/secretbox"
 )
 
-// Shared is a v2 (classical) or v3 (hybrid) user vault.
+// Shared is a v3 hybrid user vault.
 type Shared struct {
 	Version int
 	Data    string
@@ -28,12 +27,11 @@ type SharedUser struct {
 	VaultKey string
 }
 
-// ErrLegacyVault identifies vaults that must be migrated using CLI 7.x.
-var ErrLegacyVault = errors.New("Legacy vaults are no longer supported; migrate using the latest secrets-cli 7.x")
+// ErrLegacyVault identifies vaults requiring an earlier CLI release to migrate.
+var ErrLegacyVault = errors.New("Legacy vaults are no longer supported; migrate using secrets-cli 10.x (password-based vaults must first use 7.x)")
 
-// Older user-only v2 vaults contain empty PublicKey and PrivateKey fields.
-// Accept those placeholders, but reject actual password recipients rather than
-// silently discarding them (including in mixed user/password vaults).
+// Reject password-recipient data rather than silently discarding it, including
+// when it is injected into an otherwise hybrid vault.
 func (user *SharedUser) UnmarshalJSON(data []byte) error {
 	type recipient SharedUser
 	var wire struct {
@@ -120,13 +118,13 @@ func addIdentity(shared Shared, vaultKey *[32]byte, identity Identity) (Shared, 
 	if err != nil {
 		return Shared{}, err
 	}
-	name := identityUserName(vaultKey, publicKey, shared.Version)
+	name := identityUserName(vaultKey, publicKey)
 	for _, existing := range shared.Users {
 		if existing.Name == name {
 			return Shared{}, errors.New("User already has access to the vault")
 		}
 	}
-	wrapped, err := wrapIdentityKey(publicKey, vaultKey, shared.Version)
+	wrapped, err := wrapIdentityKey(publicKey, vaultKey)
 	if err != nil {
 		return Shared{}, err
 	}
@@ -134,31 +132,26 @@ func addIdentity(shared Shared, vaultKey *[32]byte, identity Identity) (Shared, 
 	return shared, nil
 }
 
-func identityUserName(vaultKey *[32]byte, publicKey *IdentityPublicKey, version int) string {
+func identityUserName(vaultKey *[32]byte, publicKey *IdentityPublicKey) string {
 	mac := hmac.New(sha256.New, vaultKey[:])
-	if version == 2 {
-		mac.Write([]byte("secrets-v2-identity-user"))
-		mac.Write(publicKey.classical.Bytes())
-	} else {
-		mac.Write([]byte("secrets-v3-hybrid-identity-user"))
-		mac.Write(publicKey.Bytes())
-	}
+	mac.Write([]byte("secrets-v3-hybrid-identity-user"))
+	mac.Write(publicKey.Bytes())
 	return "user-" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
 func unlockIdentity(privateKey *IdentityPrivateKey, shared Shared) ([32]byte, error) {
-	if privateKey == nil || privateKey.classical == nil {
+	if privateKey == nil || privateKey.classical == nil || privateKey.quantum == nil {
 		return [32]byte{}, errors.New("User key is required")
 	}
 	if err := ValidateShared(shared); err != nil {
 		return [32]byte{}, err
 	}
 	for _, user := range shared.Users {
-		vaultKey, err := unwrapIdentityKey(privateKey, user.VaultKey, shared.Version)
+		vaultKey, err := unwrapIdentityKey(privateKey, user.VaultKey)
 		if err != nil {
 			continue
 		}
-		if user.Name == identityUserName(&vaultKey, privateKey.PublicKey(), shared.Version) {
+		if user.Name == identityUserName(&vaultKey, privateKey.PublicKey()) {
 			return vaultKey, nil
 		}
 		wipeShared(vaultKey[:])
@@ -236,81 +229,12 @@ func decryptSharedPrivateKey(password []byte, encrypted Encrypted) (*IdentityPri
 	return privateKey, err == nil
 }
 
-// A sealed vault key contains the ephemeral X25519 public key, a nonce, and
-// the NaCl secretbox ciphertext of the 32-byte vault key.
-func wrapSharedKey(recipient *ecdh.PublicKey, vaultKey *[32]byte) (string, error) {
-	ephemeral, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		return "", err
-	}
-	sharedSecret, err := ephemeral.ECDH(recipient)
-	if err != nil {
-		return "", err
-	}
-	defer wipeShared(sharedSecret)
-	key := deriveSharedWrapKey(sharedSecret, ephemeral.PublicKey().Bytes(), recipient.Bytes())
-	defer wipeShared(key[:])
-	var nonce [24]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return "", err
-	}
-	wrapped := make([]byte, 0, 32+24+32+secretbox.Overhead)
-	wrapped = append(wrapped, ephemeral.PublicKey().Bytes()...)
-	wrapped = append(wrapped, nonce[:]...)
-	wrapped = secretbox.Seal(wrapped, vaultKey[:], &nonce, &key)
-	return base64.StdEncoding.EncodeToString(wrapped), nil
-}
-
-func unwrapSharedKey(private *ecdh.PrivateKey, encoded string) ([32]byte, error) {
-	wrapped, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(wrapped) != 32+24+32+secretbox.Overhead {
-		return [32]byte{}, errors.New("Invalid vault format: invalid wrapped vault key")
-	}
-	ephemeral, err := ecdh.X25519().NewPublicKey(wrapped[:32])
-	if err != nil {
-		return [32]byte{}, errors.New("Invalid vault format: invalid ephemeral public key")
-	}
-	sharedSecret, err := private.ECDH(ephemeral)
-	if err != nil {
-		return [32]byte{}, errors.New("Invalid vault format: invalid key exchange")
-	}
-	defer wipeShared(sharedSecret)
-	key := deriveSharedWrapKey(sharedSecret, wrapped[:32], private.PublicKey().Bytes())
-	defer wipeShared(key[:])
-	var nonce [24]byte
-	copy(nonce[:], wrapped[32:56])
-	plaintext, ok := secretbox.Open(nil, wrapped[56:], &nonce, &key)
-	if !ok || len(plaintext) != 32 {
-		wipeShared(plaintext)
-		return [32]byte{}, errors.New("Invalid vault format: cannot unwrap vault key")
-	}
-	var vaultKey [32]byte
-	copy(vaultKey[:], plaintext)
-	wipeShared(plaintext)
-	return vaultKey, nil
-}
-
-// HKDF-SHA256 derives a domain-separated secretbox key from the X25519 result.
-func deriveSharedWrapKey(sharedSecret, ephemeralPublic, recipientPublic []byte) [32]byte {
-	mac := hmac.New(sha256.New, []byte("secrets-v2-X25519-keywrap"))
-	mac.Write(sharedSecret)
-	prk := mac.Sum(nil)
-	mac = hmac.New(sha256.New, prk)
-	mac.Write([]byte("secrets-v2-vault-key"))
-	mac.Write(ephemeralPublic)
-	mac.Write(recipientPublic)
-	mac.Write([]byte{1})
-	derived := mac.Sum(nil)
-	var key [32]byte
-	copy(key[:], derived)
-	wipeShared(prk)
-	wipeShared(derived)
-	return key
-}
-
 // ValidateShared checks the envelope structure, not ciphertext authenticity.
 func ValidateShared(shared Shared) error {
-	if (shared.Version != 2 && shared.Version != 3) || len(shared.Users) == 0 || len(shared.Users) > maxSharedUsers {
+	if shared.Version == 0 || shared.Version == 1 || shared.Version == 2 {
+		return ErrLegacyVault
+	}
+	if shared.Version != 3 || len(shared.Users) == 0 || len(shared.Users) > maxSharedUsers {
 		return errors.New("Invalid vault format: unsupported version or user count")
 	}
 	nonce, err := base64.StdEncoding.DecodeString(shared.Nonce)
@@ -328,7 +252,7 @@ func ValidateShared(shared Shared) error {
 		}
 		names[user.Name] = true
 		wrapped, err := base64.StdEncoding.DecodeString(user.VaultKey)
-		if err != nil || len(wrapped) != wrappedKeySize(shared.Version) {
+		if err != nil || len(wrapped) != hybridWrappedSize {
 			return errors.New("Invalid vault format: invalid wrapped vault key")
 		}
 		if !strings.HasPrefix(user.Name, "user-") {

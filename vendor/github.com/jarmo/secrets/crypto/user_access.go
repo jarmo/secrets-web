@@ -85,7 +85,7 @@ func removeSharedIdentity(vaultKey *[32]byte, shared Shared, username string, id
 		// after authentication. An explicit self-removal remains possible.
 		actingResolved := false
 		for _, recipient := range recipients {
-			if (shared.Version == 2 && actingPublicKey.SameClassicalIdentity(recipient.publicKey)) || (shared.Version == 3 && actingPublicKey.Equal(recipient.publicKey)) {
+			if actingPublicKey.Equal(recipient.publicKey) {
 				actingResolved = true
 				break
 			}
@@ -133,13 +133,13 @@ func rotateSharedRecipients(vaultKey *[32]byte, shared Shared, recipients []vaul
 		return Shared{}, err
 	}
 	defer wipeShared(newVaultKey[:])
-	updated := Shared{Version: shared.Version}
+	updated := Shared{Version: 3}
 	for _, recipient := range recipients {
-		wrapped, err := wrapIdentityKey(recipient.publicKey, newVaultKey, updated.Version)
+		wrapped, err := wrapIdentityKey(recipient.publicKey, newVaultKey)
 		if err != nil {
 			return Shared{}, err
 		}
-		updated.Users = append(updated.Users, SharedUser{Name: identityUserName(newVaultKey, recipient.publicKey, updated.Version), VaultKey: wrapped})
+		updated.Users = append(updated.Users, SharedUser{Name: identityUserName(newVaultKey, recipient.publicKey), VaultKey: wrapped})
 	}
 	updated.Data, updated.Nonce, err = encryptSharedData(newVaultKey, secrets)
 	if err != nil {
@@ -162,10 +162,7 @@ func resolveVaultRecipients(vaultKey *[32]byte, shared Shared, identities []Name
 		if err != nil {
 			return nil, 0, err
 		}
-		if shared.Version == 3 && !publicKey.Hybrid() {
-			continue
-		}
-		identifier := identityUserName(vaultKey, publicKey, shared.Version)
+		identifier := identityUserName(vaultKey, publicKey)
 		if !memberIDs[identifier] {
 			continue
 		}

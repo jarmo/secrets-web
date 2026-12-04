@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	legacyPrivateSize = 32
 	hybridPrivateSize = 32 + 64 // X25519 scalar and independent ML-KEM seed
 	hybridPublicSize  = 32 + 1568
 )
@@ -24,7 +23,7 @@ type Identity struct {
 }
 
 // IdentityPrivateKey and IdentityPublicKey keep algorithm-specific types out
-// of callers. A legacy identity has only the X25519 component.
+// of callers. Both components are required.
 type IdentityPrivateKey struct {
 	classical *ecdh.PrivateKey
 	quantum   *mlkem.DecapsulationKey1024
@@ -35,42 +34,33 @@ type IdentityPublicKey struct {
 	quantum   *mlkem.EncapsulationKey1024
 }
 
-func (key *IdentityPrivateKey) Hybrid() bool { return key != nil && key.quantum != nil }
-func (key *IdentityPublicKey) Hybrid() bool  { return key != nil && key.quantum != nil }
-
 // NewIdentityPrivateKey parses the private serialization. Never log or persist
 // Bytes() without encryption.
 func NewIdentityPrivateKey(data []byte) (*IdentityPrivateKey, error) {
-	if len(data) != legacyPrivateSize && len(data) != hybridPrivateSize {
+	if len(data) != hybridPrivateSize {
 		return nil, errors.New("Invalid identity private key length")
 	}
 	classical, err := ecdh.X25519().NewPrivateKey(data[:32])
 	if err != nil {
 		return nil, err
 	}
-	key := &IdentityPrivateKey{classical: classical}
-	if len(data) == hybridPrivateSize {
-		key.quantum, err = mlkem.NewDecapsulationKey1024(data[32:])
-		if err != nil {
-			return nil, err
-		}
+	quantum, err := mlkem.NewDecapsulationKey1024(data[32:])
+	if err != nil {
+		return nil, err
 	}
-	return key, nil
+	return &IdentityPrivateKey{classical: classical, quantum: quantum}, nil
 }
 
 func (key *IdentityPrivateKey) Bytes() []byte {
 	result := key.classical.Bytes()
-	if key.Hybrid() {
-		seed := key.quantum.Bytes()
-		defer wipeShared(seed)
-		// Avoid leaving a second plaintext copy of the X25519 key on append.
-		combined := make([]byte, hybridPrivateSize)
-		copy(combined, result)
-		copy(combined[32:], seed)
-		wipeShared(result)
-		return combined
-	}
-	return result
+	seed := key.quantum.Bytes()
+	defer wipeShared(seed)
+	// Avoid leaving a second plaintext copy of the X25519 key on append.
+	combined := make([]byte, hybridPrivateSize)
+	copy(combined, result)
+	copy(combined[32:], seed)
+	wipeShared(result)
+	return combined
 }
 
 func (key *IdentityPrivateKey) Equal(other *IdentityPrivateKey) bool {
@@ -84,53 +74,31 @@ func (key *IdentityPrivateKey) Equal(other *IdentityPrivateKey) bool {
 }
 
 func (key *IdentityPrivateKey) PublicKey() *IdentityPublicKey {
-	public := &IdentityPublicKey{classical: key.classical.PublicKey()}
-	if key.Hybrid() {
-		public.quantum = key.quantum.EncapsulationKey()
-	}
-	return public
+	return &IdentityPublicKey{classical: key.classical.PublicKey(), quantum: key.quantum.EncapsulationKey()}
 }
 
 func (key *IdentityPublicKey) Bytes() []byte {
-	result := key.classical.Bytes()
-	if key.Hybrid() {
-		result = append(result, key.quantum.Bytes()...)
-	}
-	return result
+	return append(key.classical.Bytes(), key.quantum.Bytes()...)
 }
 
 func (key *IdentityPublicKey) Equal(other *IdentityPublicKey) bool {
 	return key != nil && other != nil && hmac.Equal(key.Bytes(), other.Bytes())
 }
 
-// SameClassicalIdentity is only for matching legacy membership and detecting
-// self-removal across an account upgrade, not for authenticating a v3 key.
-func (key *IdentityPublicKey) SameClassicalIdentity(other *IdentityPublicKey) bool {
-	return key != nil && other != nil && key.classical.Equal(other.classical)
-}
-
 func (identity Identity) ParsePublicKey() (*IdentityPublicKey, error) {
 	data, err := base64.StdEncoding.Strict().DecodeString(identity.PublicKey)
-	if err != nil || (len(data) != 32 && len(data) != hybridPublicSize) {
+	if err != nil || len(data) != hybridPublicSize {
 		return nil, errors.New("Invalid user identity: invalid public key")
 	}
 	classical, err := ecdh.X25519().NewPublicKey(data[:32])
 	if err != nil {
 		return nil, err
 	}
-	public := &IdentityPublicKey{classical: classical}
-	if len(data) == hybridPublicSize {
-		public.quantum, err = mlkem.NewEncapsulationKey1024(data[32:])
-		if err != nil {
-			return nil, errors.New("Invalid user identity: invalid ML-KEM public key")
-		}
+	quantum, err := mlkem.NewEncapsulationKey1024(data[32:])
+	if err != nil {
+		return nil, errors.New("Invalid user identity: invalid ML-KEM public key")
 	}
-	return public, nil
-}
-
-func (identity Identity) Hybrid() bool {
-	public, err := identity.ParsePublicKey()
-	return err == nil && public.Hybrid()
+	return &IdentityPublicKey{classical: classical, quantum: quantum}, nil
 }
 
 func NewIdentity(password []byte) (Identity, error) {
@@ -141,22 +109,11 @@ func NewIdentity(password []byte) (Identity, error) {
 	if err != nil {
 		return Identity{}, err
 	}
-	key, err := addQuantumKey(&IdentityPrivateKey{classical: classical})
+	quantum, err := mlkem.GenerateKey1024()
 	if err != nil {
 		return Identity{}, err
 	}
-	return encryptIdentity(password, key)
-}
-
-func addQuantumKey(key *IdentityPrivateKey) (*IdentityPrivateKey, error) {
-	if key.Hybrid() {
-		return key, nil
-	}
-	quantum, err := mlkem.GenerateKey1024()
-	if err != nil {
-		return nil, err
-	}
-	return &IdentityPrivateKey{classical: key.classical, quantum: quantum}, nil
+	return encryptIdentity(password, &IdentityPrivateKey{classical: classical, quantum: quantum})
 }
 
 func encryptIdentity(password []byte, key *IdentityPrivateKey) (Identity, error) {
@@ -170,15 +127,11 @@ func encryptIdentity(password []byte, key *IdentityPrivateKey) (Identity, error)
 }
 
 func ValidateIdentity(identity Identity) error {
-	public, err := identity.ParsePublicKey()
+	_, err := identity.ParsePublicKey()
 	if err != nil {
 		return err
 	}
-	size := legacyPrivateSize
-	if public.Hybrid() {
-		size = hybridPrivateSize
-	}
-	if err := validateEncryptedPrivateKey(identity.PrivateKey, size); err != nil {
+	if err := validateEncryptedPrivateKey(identity.PrivateKey, hybridPrivateSize); err != nil {
 		return fmt.Errorf("Invalid user identity: %w", err)
 	}
 	return nil
@@ -199,37 +152,11 @@ func UnlockIdentity(password []byte, identity Identity) (*IdentityPrivateKey, er
 	return privateKey, nil
 }
 
-// UpgradeIdentity authenticates before generating an independent ML-KEM key.
-// The old X25519 public key remains the prefix of the hybrid public key so
-// v2 vaults continue to resolve their existing recipients.
-func UpgradeIdentity(password []byte, identity Identity) (Identity, *IdentityPrivateKey, error) {
-	key, err := UnlockIdentity(password, identity)
-	if err != nil {
-		return Identity{}, nil, err
-	}
-	if key.Hybrid() {
-		return identity, key, nil
-	}
-	key, err = addQuantumKey(key)
-	if err != nil {
-		return Identity{}, nil, err
-	}
-	updated, err := encryptIdentity(password, key)
-	if err != nil {
-		return Identity{}, nil, err
-	}
-	return updated, key, nil
-}
-
 func ChangeIdentityPassword(currentPassword, newPassword []byte, identity Identity) (Identity, error) {
 	if len(newPassword) == 0 {
 		return Identity{}, errors.New("A user password is required")
 	}
 	key, err := UnlockIdentity(currentPassword, identity)
-	if err != nil {
-		return Identity{}, err
-	}
-	key, err = addQuantumKey(key)
 	if err != nil {
 		return Identity{}, err
 	}

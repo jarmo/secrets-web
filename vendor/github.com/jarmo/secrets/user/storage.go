@@ -55,41 +55,14 @@ func loadStoredAccount(directory, username string) (User, error) {
 	return user, user.Validate()
 }
 
-// Authenticate upgrades a legacy account only after successful password
-// authentication, using the existing account lock and atomic replacement.
-// A password is required; a legacy passkey alone cannot re-encrypt the account.
+// Authenticate loads a hybrid account and verifies its password without writing to disk.
 func Authenticate(directory, username string, password []byte) (User, *crypto.IdentityPrivateKey, error) {
 	account, err := Load(directory, username)
 	if err != nil {
 		return User{}, nil, err
 	}
-	if account.Version == 2 {
-		key, err := account.Unlock(password)
-		if err != nil {
-			return User{}, nil, err
-		}
-		return account, key, nil
-	}
-	lock, err := lockAccount(directory, account.Username)
+	key, err := account.Unlock(password)
 	if err != nil {
-		return User{}, nil, err
-	}
-	defer lock.Unlock()
-	// Another process may have upgraded or changed the account in the meantime.
-	account, err = Load(directory, account.Username)
-	if err != nil {
-		return User{}, nil, err
-	}
-	identity, key, err := crypto.UpgradeIdentity(password, account.Identity)
-	if err != nil {
-		return User{}, nil, err
-	}
-	if account.Version == 2 {
-		return account, key, nil
-	}
-	account.Identity = identity
-	account.Version = 2
-	if err := replaceAccount(directory, account); err != nil {
 		return User{}, nil, err
 	}
 	return account, key, nil

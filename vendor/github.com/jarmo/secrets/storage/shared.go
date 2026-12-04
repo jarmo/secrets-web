@@ -13,10 +13,10 @@ func vaultVersion(data []byte) (int, error) {
 	if err := json.Unmarshal(data, &header); err != nil {
 		return 0, err
 	}
-	if header.Version == 0 {
+	if header.Version == 0 || header.Version == 1 || header.Version == 2 {
 		return 0, crypto.ErrLegacyVault
 	}
-	if header.Version != 2 && header.Version != 3 {
+	if header.Version != 3 {
 		return 0, fmt.Errorf("Unsupported vault version: %d", header.Version)
 	}
 	return header.Version, nil

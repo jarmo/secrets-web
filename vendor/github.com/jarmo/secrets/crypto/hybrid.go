@@ -11,25 +11,14 @@ import (
 )
 
 const (
-	legacyWrappedSize = 32 + 24 + 32 + secretbox.Overhead
 	kemCiphertextSize = 1568
-	hybridWrappedSize = legacyWrappedSize + kemCiphertextSize
+	hybridWrappedSize = 32 + kemCiphertextSize + 24 + 32 + secretbox.Overhead
 	hybridHeaderSize  = 32 + kemCiphertextSize
 )
 
-func wrappedKeySize(version int) int {
-	if version == 3 {
-		return hybridWrappedSize
-	}
-	return legacyWrappedSize
-}
-
-func wrapIdentityKey(recipient *IdentityPublicKey, vaultKey *[32]byte, version int) (string, error) {
-	if version == 2 {
-		return wrapSharedKey(recipient.classical, vaultKey)
-	}
-	if version != 3 || !recipient.Hybrid() {
-		return "", errors.New("Recipient must upgrade their account with their password before joining a post-quantum vault")
+func wrapIdentityKey(recipient *IdentityPublicKey, vaultKey *[32]byte) (string, error) {
+	if recipient == nil || recipient.classical == nil || recipient.quantum == nil {
+		return "", errors.New("Hybrid identity required")
 	}
 	ephemeral, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
@@ -54,11 +43,8 @@ func wrapIdentityKey(recipient *IdentityPublicKey, vaultKey *[32]byte, version i
 	return base64.StdEncoding.EncodeToString(wrapped), nil
 }
 
-func unwrapIdentityKey(private *IdentityPrivateKey, encoded string, version int) ([32]byte, error) {
-	if version == 2 {
-		return unwrapSharedKey(private.classical, encoded)
-	}
-	if version != 3 || !private.Hybrid() {
+func unwrapIdentityKey(private *IdentityPrivateKey, encoded string) ([32]byte, error) {
+	if private == nil || private.classical == nil || private.quantum == nil {
 		return [32]byte{}, errors.New("Hybrid identity required")
 	}
 	wrapped, err := base64.StdEncoding.DecodeString(encoded)

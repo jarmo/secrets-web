@@ -130,7 +130,7 @@ func (records PasskeyRecords) validate() error {
 	seen := make(map[string]bool)
 	for _, key := range records.Keys {
 		id, err := base64.RawURLEncoding.Strict().DecodeString(key.ID)
-		if err != nil || len(id) == 0 || len(id) > 1024 || seen[key.ID] || key.Name == "" || len(key.Name) > 128 || !json.Valid(key.Credential) || len(key.Nonce) != 12 || (len(key.EncryptedKey) != 48 && len(key.EncryptedKey) != 112) {
+		if err != nil || len(id) == 0 || len(id) > 1024 || seen[key.ID] || key.Name == "" || len(key.Name) > 128 || !json.Valid(key.Credential) || len(key.Nonce) != 12 || len(key.EncryptedKey) != 112 {
 			return errors.New("Invalid passkey record")
 		}
 		seen[key.ID] = true
@@ -223,10 +223,7 @@ func (store PasskeyStore) Unlock(account User, key Passkey, prf []byte) (*crypto
 	if err != nil {
 		return nil, err
 	}
-	size := 32
-	if account.Version == 2 {
-		size = 96
-	}
+	const size = 96
 	if len(key.Nonce) != box.NonceSize() || len(key.EncryptedKey) != size+box.Overhead() {
 		return nil, errors.New("Invalid passkey ciphertext")
 	}
@@ -243,6 +240,9 @@ func (store PasskeyStore) Unlock(account User, key Passkey, prf []byte) (*crypto
 }
 
 func (store PasskeyStore) passkeyCipher(account User, id string, prf []byte) (cipher.AEAD, []byte, error) {
+	if err := account.Validate(); err != nil {
+		return nil, nil, err
+	}
 	if len(prf) != 32 || bytes.Equal(prf, make([]byte, 32)) {
 		return nil, nil, errors.New("A compatible WebAuthn PRF result is required")
 	}
