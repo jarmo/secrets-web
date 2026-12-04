@@ -18,11 +18,11 @@ import (
 
   "github.com/jarmo/secrets/crypto"
   "github.com/gin-gonic/gin"
-  "github.com/jarmo/secrets-web/v5/internal/diagnostics"
+  "github.com/jarmo/secrets-web/v6/internal/diagnostics"
   "github.com/go-webauthn/webauthn/protocol"
   "github.com/go-webauthn/webauthn/webauthn"
-  "github.com/jarmo/secrets-web/v5/session"
-  "github.com/jarmo/secrets-web/v5/middleware"
+  "github.com/jarmo/secrets-web/v6/session"
+  "github.com/jarmo/secrets-web/v6/middleware"
   "github.com/jarmo/secrets/user"
 )
 

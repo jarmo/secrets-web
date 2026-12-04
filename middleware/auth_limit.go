@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jarmo/secrets-web/v5/internal/diagnostics"
+	"github.com/jarmo/secrets-web/v6/internal/diagnostics"
 )
 
 // AuthLimiter bounds expensive work after parsing a bounded request body.

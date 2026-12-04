@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
-	"github.com/jarmo/secrets-web/v5/internal/diagnostics"
+	"github.com/jarmo/secrets-web/v6/internal/diagnostics"
 )
 
 func WithMessage(c *gin.Context, path string, message string) {

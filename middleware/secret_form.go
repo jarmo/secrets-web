@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jarmo/secrets-web/v5/internal/diagnostics"
+	"github.com/jarmo/secrets-web/v6/internal/diagnostics"
 )
 
 // ParseSecretForm checks parsing errors before a handler can accidentally save
