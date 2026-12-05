@@ -124,11 +124,18 @@ function App(csrfToken) {
       if (!response.ok) throw new Error("Search failed")
       return response.text().then(function(html) {
         if (!current()) return
+        // A debounced search may finish after keyboard focus has moved into the list.
+        var focused = document.activeElement
+        var focusedSecret = focused && focused.matches("#secrets details.secret:not([open]) > summary") && target.contains(focused) ? focused.parentElement.dataset.secretValue : null
         target.innerHTML = html
         var matches = target.querySelectorAll(".secret")
         if (openSingle && matches.length === 1) {
           matches[0].open = true
           matches[0].querySelector("summary").focus()
+        } else if (focusedSecret) {
+          var replacement = Array.from(matches).find(function(secret) { return secret.dataset.secretValue === focusedSecret })
+          if (replacement) replacement.querySelector("summary").focus()
+          else input.focus()
         }
       })
     }).catch(function() {

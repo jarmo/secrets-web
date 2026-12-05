@@ -258,3 +258,141 @@ test('search uses the POST body, CSRF and tab tokens; only the latest attached f
   h.pending.shift().resolve({status: 200, ok: true, text: async () => 'detached results'}); await settle()
   assert.equal(h.target.innerHTML, 'new results')
 })
+
+function navigationHarness(page) {
+  const listeners = new Map(), scrolls = []
+  let open = false, focused
+  const vaultSelector = '#vaults .vault:not([hidden]) > a'
+  const secretSelector = '#secrets details.secret > summary'
+  const emit = (type, event) => (listeners.get(type) || []).forEach(handler => handler(event))
+  function element(id) {
+    return {id, hidden: false, focus() {
+      focused = this
+      emit('focusin', {target: this})
+    }, scrollIntoView(options) { scrolls.push([this.id, options.block, options.inline]) }}
+  }
+  const filter = element(page === 'vaults' ? 'vault-filter' : 'filter')
+  const items = ['first', 'second', 'last'].map(element)
+  const document = {
+    addEventListener(type, handler) {
+      if (!listeners.has(type)) listeners.set(type, [])
+      listeners.get(type).push(handler)
+    },
+    getElementById: id => id === filter.id ? filter : null,
+    querySelector(selector) {
+      assert.equal(selector, '#add-secret[open], #secrets details.secret[open]')
+      return open ? {} : null
+    },
+    querySelectorAll(selector) {
+      if (selector === '.filter-input') return []
+      assert.equal(selector, page === 'vaults' ? vaultSelector : secretSelector)
+      return items.filter(item => !item.hidden)
+    }
+  }
+  vm.runInNewContext(readFileSync(join(__dirname, '../assets/js/auto_suggest.js'), 'utf8') + '\nAutoSuggest()', {
+    document, window: {addEventListener() {}}
+  })
+  function key(key, modifiers = {}) {
+    const event = {key, target: focused, defaultPrevented: false, preventDefault() { this.defaultPrevented = true }, ...modifiers}
+    emit('keydown', event)
+    return event.defaultPrevented
+  }
+  return {filter, items, key, element, scrolls, setOpen(value) { open = value }, get focused() { return focused }}
+}
+
+for (const page of ['vaults', 'secrets']) {
+  test(`${page}: arrow navigation cycles in both directions and scrolls focused items into view`, () => {
+    const h = navigationHarness(page)
+    const [first, second, last] = h.items
+    h.filter.focus()
+    for (const [key, expected] of [
+      ['ArrowUp', last], ['ArrowUp', second], ['ArrowUp', first], ['ArrowUp', h.filter],
+      ['ArrowDown', first], ['ArrowDown', second], ['ArrowDown', last], ['ArrowDown', h.filter]
+    ]) {
+      assert.equal(h.key(key), true)
+      assert.equal(h.focused, expected)
+      assert.deepEqual(h.scrolls.at(-1), [expected.id, 'nearest', 'nearest'])
+    }
+    // Native Tab/Shift+Tab remain unhandled; their focus events also scroll.
+    assert.equal(h.key('Tab'), false)
+    first.focus()
+    assert.equal(h.key('Tab', {shiftKey: true}), false)
+    h.filter.focus()
+    assert.deepEqual(h.scrolls.at(-1), [h.filter.id, 'nearest', 'nearest'])
+    last.focus()
+    assert.deepEqual(h.scrolls.at(-1), [last.id, 'nearest', 'nearest'])
+  })
+}
+
+test('arrow navigation skips hidden vaults and uses the latest secret results', () => {
+  const h = navigationHarness('vaults')
+  h.items[1].hidden = true
+  h.filter.focus()
+  h.key('ArrowDown'); assert.equal(h.focused, h.items[0])
+  h.key('ArrowDown'); assert.equal(h.focused, h.items[2])
+  h.key('ArrowUp'); assert.equal(h.focused, h.items[0])
+  h.items[0].hidden = true
+  h.items[2].hidden = true
+  h.filter.focus()
+  assert.equal(h.key('ArrowDown'), false)
+  assert.equal(h.key('ArrowUp'), false)
+  assert.equal(h.focused, h.filter)
+  const secrets = navigationHarness('secrets')
+  const replacement = secrets.element('new-result')
+  secrets.items.splice(0, 3, replacement)
+  secrets.filter.focus()
+  secrets.key('ArrowDown'); assert.equal(secrets.focused, replacement)
+  secrets.key('ArrowDown'); assert.equal(secrets.focused, secrets.filter)
+  secrets.key('ArrowUp'); assert.equal(secrets.focused, replacement)
+  secrets.key('ArrowUp'); assert.equal(secrets.focused, secrets.filter)
+})
+
+test('arrow navigation leaves open editors, unrelated controls, modifiers and composition alone', () => {
+  const h = navigationHarness('secrets')
+  for (const target of [h.filter, h.items[0], h.element('secret-value')]) {
+    h.setOpen(true)
+    target.focus()
+    assert.equal(h.key('ArrowDown'), false)
+    assert.equal(h.key('ArrowUp'), false)
+    assert.equal(h.focused, target)
+  }
+  h.setOpen(false)
+  const unrelated = h.element('settings')
+  unrelated.focus()
+  assert.equal(h.key('ArrowDown'), false)
+  assert.equal(h.focused, unrelated)
+  h.filter.focus()
+  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'defaultPrevented']) {
+    const scrollCount = h.scrolls.length
+    h.key('ArrowDown', {[modifier]: true})
+    assert.equal(h.focused, h.filter)
+    assert.equal(h.scrolls.length, scrollCount)
+  }
+})
+
+test('search results retain a focused secret by identity or return focus to the filter', async () => {
+  const h = await harness()
+  const input = {value: 'term', focus() { h.document.activeElement = this }}
+  const form = {id: '', action: '/vaults/production/secrets', dataset: {container: '#secrets'}, isConnected: true,
+    getAttribute: () => 'POST', closest: () => null, matches: s => s === '.filter[data-container]',
+    elements: {filter: input}, entries: () => [['filter', input.value]]}
+  function item(id) {
+    const panel = {dataset: {secretValue: '/vaults/production/' + id + '/value'}}
+    const summary = {parentElement: panel, matches: s => s === '#secrets details.secret:not([open]) > summary',
+      focus() { h.document.activeElement = this }}
+    panel.querySelector = s => { assert.equal(s, 'summary'); return summary }
+    return {panel, summary}
+  }
+  const original = item('id'), replacement = item('id'), unrelated = item('other')
+  h.target.contains = node => node === original.summary || node === replacement.summary
+  h.target.querySelectorAll = () => [unrelated.panel, replacement.panel]
+  h.emit('submit', form)
+  original.summary.focus()
+  h.pending.shift().resolve({status: 200, ok: true, text: async () => 'results'}); await settle()
+  assert.equal(h.document.activeElement, replacement.summary)
+  h.target.querySelectorAll = () => [unrelated.panel]
+  h.emit('submit', form)
+  h.pending.shift().resolve({status: 200, ok: true, text: async () => 'changed results'}); await settle()
+  assert.equal(h.document.activeElement, input)
+  assert.deepEqual(h.errors, [])
+})

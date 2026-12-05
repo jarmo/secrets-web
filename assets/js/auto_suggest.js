@@ -45,6 +45,31 @@ function AutoSuggest() {
     }
   }, true)
 
+  function navigationItems() {
+    var filter = document.getElementById("vault-filter") || document.getElementById("filter")
+    if (!filter || document.querySelector("#add-secret[open], #secrets details.secret[open]")) return []
+    var selector = filter.id === "vault-filter" ? "#vaults .vault:not([hidden]) > a" : "#secrets details.secret > summary"
+    return [filter].concat(Array.from(document.querySelectorAll(selector)))
+  }
+
+  // Keep keyboard focus visible, including when using native Tab/Shift+Tab.
+  document.addEventListener("focusin", function(event) {
+    if (navigationItems().includes(event.target)) {
+      event.target.scrollIntoView({block: "nearest", inline: "nearest"})
+    }
+  })
+
+  document.addEventListener("keydown", function(event) {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    var items = navigationItems()
+    var index = items.indexOf(event.target)
+    if (index === -1 || items.length < 2) return
+    event.preventDefault()
+    var direction = event.key === "ArrowDown" ? 1 : -1
+    items[(index + direction + items.length) % items.length].focus({preventScroll: true})
+  })
+
   document.addEventListener('keydown', function(event) {
     if (event.key !== "Enter") return
 
