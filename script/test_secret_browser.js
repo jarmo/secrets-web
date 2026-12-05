@@ -9,6 +9,22 @@ const vm = require('node:vm')
 const source = readFileSync(join(__dirname, '../assets/js/app.js'), 'utf8')
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
+// Check the source markup and shared styling without requiring a browser.
+test('add and edit secret value fields both disable wrapping', () => {
+  for (const [view, id] of [['index', 'secret-add-value'], ['_secrets', 'secret-edit-value-{{ .Id }}']]) {
+    const template = readFileSync(join(__dirname, '../templates/views', view + '.tmpl'), 'utf8')
+    const textarea = [...template.matchAll(/<textarea\b[^>]*>/g)].find(([tag]) => tag.includes(`id="${id}"`))
+    assert.ok(textarea, `${view}: missing secret value textarea`)
+    assert.match(textarea[0], /\sname="value"/)
+    assert.match(textarea[0], /\swrap="off"/)
+  }
+  const css = readFileSync(join(__dirname, '../assets/css/app.css'), 'utf8')
+  const rule = css.match(/\.field textarea\[wrap="off"\]\s*\{([^}]*)\}/)
+  assert.ok(rule, 'missing shared no-wrap styling')
+  assert.match(rule[1], /(?:^|;)\s*white-space:\s*pre\s*;/)
+  assert.match(rule[1], /(?:^|;)\s*overflow-x:\s*auto\s*;/)
+})
+
 async function harness() {
   const listeners = new Map(), pending = [], errors = []
   const target = {isConnected: true, innerHTML: '', querySelectorAll: () => []}
