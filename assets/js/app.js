@@ -144,14 +144,14 @@ function App(csrfToken) {
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
   }
 
-  function configureLogin() {
+  function configureLogin(selectedMethod) {
     var method = document.getElementById("auth-method")
     if (!method) return
     if (!Passkeys.available()) {
       method.querySelector('option[value="passkey"]').disabled = true
       method.value = "password"
     } else {
-      method.value = Preferences.get("auth") || "password"
+      method.value = selectedMethod || Preferences.get("auth") || "password"
     }
     updateLoginMethod(method.value)
   }
@@ -189,6 +189,8 @@ function App(csrfToken) {
       await completeLogin(token, "passkey")
     } catch (error) {
       passkeyError(error)
+      var method = document.getElementById("auth-method")
+      if (method && method.value === "passkey") form.elements.username.focus()
     } finally {
       passkeyBusy = false
       button.disabled = false
@@ -333,8 +335,10 @@ function App(csrfToken) {
           renderAccountPage(html, destination)
         } else {
           var target = container ? document.querySelector(container) : document.body
+          var loginMethod = action === "/login" ? document.getElementById("auth-method") : null
+          var selectedMethod = action === "/login" ? (loginMethod ? loginMethod.value : "password") : undefined
           if (target) target.innerHTML = html
-          configureLogin()
+          configureLogin(selectedMethod)
           focusFirstField()
         }
       })
@@ -344,6 +348,11 @@ function App(csrfToken) {
   }
 
   function focusFirstField() {
+    var method = document.getElementById("auth-method")
+    if (method && method.value === "passkey") {
+      document.getElementById("username").focus()
+      return
+    }
     var first = Array.from(document.querySelectorAll("input[autofocus]")).find(function(input) { return input.offsetParent })
     if (first) first.focus()
   }

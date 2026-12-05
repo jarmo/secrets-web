@@ -2,10 +2,12 @@ package router
 
 import (
 	"encoding/base64"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -199,11 +201,43 @@ func TestStalledLoginBodiesDoNotReserveAuthenticationCapacity(t *testing.T) {
 func TestMissingAndExistingAccountsHaveSameLoginError(t *testing.T) {
 	fixture := newUserWebTestFixture(t)
 	cookie, csrf := fixture.csrf()
-	login := func(username string) *httptest.ResponseRecorder {
-		return fixture.send("POST", "/login", url.Values{"username": {username}, "password": {"wrong-password"}}.Encode(), cookie, csrf)
+	usernameField := regexp.MustCompile(`<input id="username"[^>]*>`)
+	passwordField := regexp.MustCompile(`<input id="password"[^>]*>`)
+	initial := fixture.send("GET", "/", "", "", "")
+	if field := usernameField.FindString(initial.Body.String()); !strings.Contains(field, `value="" autofocus`) {
+		t.Fatalf("Fresh login must focus an empty username field: %s", field)
 	}
-	existing, missing := login("bob"), login("missing-account")
-	if existing.Code != http.StatusUnauthorized || missing.Code != existing.Code || existing.Body.String() != missing.Body.String() {
-		t.Fatal("Account existence changes login response")
+	if field := passwordField.FindString(initial.Body.String()); field == "" || strings.Contains(field, "autofocus") || strings.Contains(field, "value=") {
+		t.Fatalf("Unexpected fresh password field: %s", field)
+	}
+
+	var previous string
+	for _, username := range []string{"BoB", "missing-account", `"><script>alert(1)</script>`} {
+		const password = "wrong-password-not-to-be-reflected"
+		result := fixture.send("POST", "/login", url.Values{"username": {username}, "password": {password}}.Encode(), cookie, csrf)
+		body := result.Body.String()
+		if strings.Contains(body, `id="logout"`) || strings.Contains(body, `class="nav-account"`) {
+			t.Fatal("Failed login rendered authenticated navigation")
+		}
+		if result.Code != http.StatusUnauthorized || !strings.Contains(body, "Invalid username or password") {
+			t.Fatalf("Invalid credentials returned %d", result.Code)
+		}
+		field := usernameField.FindString(body)
+		value := `value="` + html.EscapeString(username) + `"`
+		if !strings.Contains(field, value) || strings.Contains(field, "autofocus") {
+			t.Fatalf("Username not safely preserved: %s", field)
+		}
+		if field := passwordField.FindString(body); !strings.Contains(field, "autofocus") || strings.Contains(field, "value=") || strings.Contains(body, password) {
+			t.Fatal("Retry must focus an empty password field without reflecting the submitted password")
+		}
+		// Only the caller's own input may differ, never account existence.
+		normalized := strings.Replace(body, value, `value=""`, 1)
+		if previous != "" && normalized != previous {
+			t.Fatal("Account existence changes login response")
+		}
+		previous = normalized
+	}
+	if result := fixture.send("POST", "/login", url.Values{"username": {"BoB"}, "password": {fixture.userPassword}}.Encode(), cookie, csrf); result.Code != http.StatusNoContent {
+		t.Fatalf("Corrected password rejected: %d", result.Code)
 	}
 }

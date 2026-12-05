@@ -33,11 +33,11 @@
           {{ end }}
           <div class="field">
             <label for="username">Username</label>
-            <input id="username" name="username" type="text" required autocomplete="off" autofocus>
+            <input id="username" name="username" type="text" required autocomplete="off" value="{{ .loginUsername }}"{{ if not .loginUsername }} autofocus{{ end }}>
           </div>
           <div class="field">
             <label for="password">Password</label>
-            <input id="password" name="password" type="password" required autocomplete="current-password">
+            <input id="password" name="password" type="password" required autocomplete="current-password"{{ if .loginUsername }} autofocus{{ end }}>
           </div>
           <div class="form-actions"><button type="submit" class="btn btn-primary">Log in</button></div>
         </form>

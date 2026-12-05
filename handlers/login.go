@@ -19,34 +19,38 @@ func Login(usersDirectory string, active *session.UserSessions) gin.HandlerFunc 
     c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
     if err := c.Request.ParseForm(); err != nil {
       diagnostics.Reason(c, "invalid_login_form")
-      showLoginError(c)
+      showLoginError(c, "")
       return
     }
     usernames := c.Request.PostForm["username"]
     passwords := c.Request.PostForm["password"]
-    if len(usernames) != 1 || len(passwords) != 1 || usernames[0] == "" || passwords[0] == "" || len(usernames[0]) > 64 || len(passwords[0]) > 1024 {
+    username := ""
+    if len(usernames) == 1 && len(usernames[0]) <= 64 {
+      username = usernames[0]
+    }
+    if username == "" || len(passwords) != 1 || passwords[0] == "" || len(passwords[0]) > 1024 {
       diagnostics.Reason(c, "invalid_login_fields")
-      showLoginError(c)
+      showLoginError(c, username)
       return
     }
 
     if !middleware.AcquireAuth(c) { return }
-    account, err := user.Load(usersDirectory, usernames[0])
+    account, err := user.Load(usersDirectory, username)
     if err != nil {
       crypto.DummyIdentityUnlock([]byte(passwords[0]))
       diagnostics.Failure(c, "password_authentication_failed", err)
-      showLoginError(c)
+      showLoginError(c, username)
       return
     }
     privateKey, err := account.Unlock([]byte(passwords[0]))
     if err != nil {
       diagnostics.Failure(c, "password_authentication_failed", err)
-      showLoginError(c)
+      showLoginError(c, username)
       return
     }
     if err := active.Login(c, account, privateKey); err != nil {
       diagnostics.Failure(c, "session_creation_failed", err)
-      showLoginError(c)
+      showLoginError(c, username)
       return
     }
     // Passkey storage is optional and must never prevent password recovery.
@@ -67,10 +71,11 @@ func Login(usersDirectory string, active *session.UserSessions) gin.HandlerFunc 
   }
 }
 
-func showLoginError(c *gin.Context) {
+func showLoginError(c *gin.Context, username string) {
   _, passkeysEnabled := c.Get("passkeyStore")
   c.HTML(http.StatusUnauthorized, templates.Path("login"), gin.H{
     "error": "Invalid username or password",
+    "loginUsername": username,
     "authPage": true,
     "passkeysEnabled": passkeysEnabled,
     "csrfToken": middleware.CsrfToken(sessions.Default(c)),

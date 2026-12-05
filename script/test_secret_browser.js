@@ -79,6 +79,130 @@ function editor() {
 
 function answer(request, secret) { request.resolve({status: 200, ok: true, json: async () => secret}) }
 
+async function loginHarness(preferred = 'passkey') {
+  const listeners = new Map(), errors = []
+  const location = new URL('https://secrets.example.invalid/')
+  let fields, focused, submitted, requests = 0, passkeyUsername, passkeyRequests = 0
+  function loginFields(retry) {
+    const field = {hidden: false}
+    const username = {value: retry ? 'BoB' : '', autofocus: !retry, offsetParent: {}, focus() { focused = this }}
+    const password = {value: '', autofocus: retry, required: true,
+      get offsetParent() { return field.hidden ? null : field },
+      closest: () => field, focus() { focused = this }}
+    const method = {value: 'password'}
+    const button = {disabled: false, textContent: ''}
+    return {username, password, method, button, field}
+  }
+  fields = loginFields(false)
+  const document = {
+    body: {set innerHTML(html) {
+      assert.equal(html, 'retry form')
+      // Stub the server-rendered fields; the Go test covers their actual markup.
+      fields = loginFields(true)
+    }},
+    addEventListener(type, handler) { listeners.set(type, handler) },
+    getElementById(id) { return id === 'auth-method' ? fields.method : fields[id] },
+    querySelector() { return fields.button },
+    querySelectorAll(selector) {
+      assert.equal(selector, 'input[autofocus]')
+      return [fields.username, fields.password].filter(input => input.autofocus)
+    }
+  }
+  const context = {
+    document, location, URL, URLSearchParams, Uint8Array, crypto: webcrypto, btoa,
+    window: {addEventListener() {}}, setInterval() {},
+    Preferences: {get: () => preferred, set() { assert.fail('Failed login must not change the saved preference') }},
+    Passkeys: {available: () => true, async login(send, username) {
+      passkeyRequests++
+      passkeyUsername = username
+      throw new Error('Passkey request failed')
+    }}, Toast: {error: message => errors.push(message)},
+    FormData: class { constructor(form) { this.entries = form.entries() } [Symbol.iterator]() { return this.entries[Symbol.iterator]() } },
+    fetch(path, options) {
+      requests++
+      submitted = options.body
+      return Promise.resolve({status: 401, ok: false, text: async () => 'retry form'})
+    }
+  }
+  vm.runInNewContext(source + '\nnew App("initial").initialize()', context)
+  const selectMethod = value => {
+    fields.method.value = value
+    listeners.get('change')({target: {id: 'auth-method', value}})
+  }
+  const emitLogin = () => listeners.get('submit')({preventDefault() {}, target: {
+    id: 'login', action: '/login', getAttribute: () => 'POST', closest: () => null,
+    elements: {username: fields.username, password: fields.password},
+    querySelector: () => fields.button, entries: () => [['username', fields.username.value], ['password', fields.password.value]]
+  }})
+  return {selectMethod, emitLogin, errors, get fields() { return fields }, get focused() { return focused },
+    get submitted() { return submitted }, get requests() { return requests },
+    get passkeyUsername() { return passkeyUsername }, get passkeyRequests() { return passkeyRequests }}
+}
+
+test('failed password login focuses the empty password field even with a remembered passkey preference', async () => {
+  const h = await loginHarness()
+  assert.equal(h.fields.method.value, 'passkey')
+  assert.equal(h.fields.field.hidden, true)
+  h.selectMethod('password')
+  h.fields.username.value = 'BoB'
+  h.fields.password.value = 'typo'
+  h.emitLogin(); await settle()
+  assert.equal(h.submitted.get('username'), 'BoB')
+  assert.equal(h.submitted.get('password'), 'typo')
+  assert.equal(h.fields.username.value, 'BoB')
+  assert.equal(h.fields.password.value, '')
+  assert.equal(h.fields.method.value, 'password')
+  assert.equal(h.fields.field.hidden, false)
+  assert.equal(h.fields.password.required, true)
+  assert.equal(h.focused, h.fields.password)
+  assert.equal(h.fields.button.disabled, false)
+  h.fields.password.value = 'second try'
+  h.emitLogin(); await settle()
+  assert.equal(h.requests, 2)
+  assert.equal(h.submitted.get('password'), 'second try')
+  assert.deepEqual(h.errors, [])
+})
+
+test('failed passkey login preserves the username and focuses it for retry', async () => {
+  for (const preferred of ['password', 'passkey']) {
+    const h = await loginHarness(preferred)
+    h.selectMethod('passkey')
+    h.fields.username.value = 'BoB'
+    h.emitLogin(); await settle()
+    assert.equal(h.passkeyRequests, 1)
+    assert.equal(h.passkeyUsername, 'BoB')
+    assert.equal(h.requests, 0)
+    assert.equal(h.fields.method.value, 'passkey')
+    assert.equal(h.fields.username.value, 'BoB')
+    assert.equal(h.fields.field.hidden, true)
+    assert.equal(h.fields.password.required, false)
+    assert.equal(h.focused, h.fields.username)
+    assert.equal(h.fields.button.disabled, false)
+    assert.deepEqual(h.errors, ['Passkey request failed'])
+    h.fields.username.value = 'Alice'
+    h.emitLogin(); await settle()
+    assert.equal(h.passkeyRequests, 2)
+    assert.equal(h.passkeyUsername, 'Alice')
+    assert.equal(h.focused, h.fields.username)
+  }
+})
+
+test('switching to passkey during a failed password request keeps passkey selected and focuses username', async () => {
+  const h = await loginHarness('password')
+  h.fields.username.value = 'BoB'
+  h.fields.password.value = 'typo'
+  h.emitLogin()
+  h.selectMethod('passkey')
+  await settle()
+  assert.equal(h.requests, 1)
+  assert.equal(h.fields.method.value, 'passkey')
+  assert.equal(h.fields.username.value, 'BoB')
+  assert.equal(h.fields.password.value, '')
+  assert.equal(h.fields.field.hidden, true)
+  assert.equal(h.focused, h.fields.username)
+  assert.deepEqual(h.errors, [])
+})
+
 test('values are fetched individually, stale replies discarded, and closed editors cleared', async () => {
   const h = await harness(), e = editor()
   assert.equal(h.pending.length, 0)
