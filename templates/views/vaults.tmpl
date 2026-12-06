@@ -24,15 +24,16 @@
       </div>
       {{ if .vaults }}
         <div class="section-toolbar">
-          <div class="filter" role="search">
+          <form class="filter" action="/vaults" method="POST" data-container="#vaults" role="search">
             <label for="vault-filter" class="sr-only">Filter vaults</label>
-            <input class="filter-input" id="vault-filter" type="search" autocomplete="off" placeholder="Filter vaults…" autofocus>
+            <input class="filter-input" id="vault-filter" name="filter" type="search" autocomplete="off" placeholder="Filter vaults…" autofocus>
             <button type="button" class="filter-clear" tabindex="-1" data-clear-filter aria-label="Clear vault filter" hidden>×</button>
-          </div>
+            <input type="submit" value="Search" hidden>
+          </form>
         </div>
       {{ end }}
       <div id="vaults" class="vault-list">
-        {{ range .vaults }}<p class="vault"><a href="/vaults/{{ . | urlquery }}">{{ . }}</a></p>{{ else }}<div class="panel empty-state"><h2>No vaults available yet</h2><p>Ask your administrator to grant you access using <code>secrets user-add</code>. See the <a href="https://github.com/jarmo/secrets-cli#readme">CLI documentation</a>.</p></div>{{ end }}
+        {{ if .vaults }}{{ template "/templates/views/_vaults.tmpl" . }}{{ else }}<div class="panel empty-state"><h2>No vaults available yet</h2><p>Ask your administrator to grant you access using <code>secrets user-add</code>. See the <a href="https://github.com/jarmo/secrets-cli#readme">CLI documentation</a>.</p></div>{{ end }}
       </div>
     </main>
   </body>

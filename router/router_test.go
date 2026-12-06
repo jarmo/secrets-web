@@ -25,7 +25,7 @@ func TestRouterUserVaultCRUD(t *testing.T) {
     t.Fatal(err)
   }
   const path = "/vaults/production"
-  for _, filter := range []string{"second", "SECOND-UNIQUE-VALUE", second.Id.String(), "missing"} {
+  for _, filter := range []string{"second", "scnd", "SECOND-UNIQUE-VALUE", "SCDUNQVL", second.Id.String(), "missing"} {
     res := fixture.send("POST", path+"/secrets", url.Values{"filter": {filter}}.Encode(), cookie, csrf)
     if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "first-unique-value") || strings.Contains(res.Body.String(), "second-unique-value") || (strings.Contains(res.Body.String(), ">second</span>") != (filter != "missing")) {
       t.Fatalf("Unexpected search response: %d %s", res.Code, res.Body.String())
@@ -121,7 +121,7 @@ func TestProductionHSTSAndNoForwardedTLSOverride(t *testing.T) {
 func TestEmbeddedPublicAssetsExcludeTemplates(t *testing.T) {
   fixture := newUserWebTestFixture(t)
   res := fixture.send("GET", "/public/assets/js/app.js", "", "", "")
-  if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "searchSecrets") || res.Header().Get("Cache-Control") != "no-cache" {
+  if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "searchList") || res.Header().Get("Cache-Control") != "no-cache" {
     t.Fatal("Missing or stale asset", res.Code)
   }
   res = fixture.send("GET", "/public/templates/views/login.tmpl", "", "", "")

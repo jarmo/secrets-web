@@ -60,8 +60,8 @@ github.com/gorilla/securecookie v1.1.2 h1:YCIWL56dvtr73r6715mJs5ZvhtnY73hBvEF8kX
 github.com/gorilla/securecookie v1.1.2/go.mod h1:NfCASbcHqRSY+3a8tlWJwsQap2VX5pwzwo4h3eOamfo=
 github.com/gorilla/sessions v1.4.0 h1:kpIYOp/oi6MG/p5PgxApU8srsSw9tuFbt46Lt7auzqQ=
 github.com/gorilla/sessions v1.4.0/go.mod h1:FLWm50oby91+hl7p/wRxDth9bWSuk0qVL2emc7lT5ik=
-github.com/jarmo/secrets v0.0.0-20261204125212-45b0a35e049b h1:u68770ijm3tD+Fi/9fwaNybjVmhYA9rCbNnHrCSdpB0=
-github.com/jarmo/secrets v0.0.0-20261204125212-45b0a35e049b/go.mod h1:8vx3Gyri+CVb6gj9MM0rcdV8uEEIJOHat+OJ/CPkIqY=
+github.com/jarmo/secrets v0.0.0-20261206085706-e8bca33f5955 h1:hLRBIqQFMInv50X4AJr+nubwFBthpKSw7/HjNbEN7co=
+github.com/jarmo/secrets v0.0.0-20261206085706-e8bca33f5955/go.mod h1:8vx3Gyri+CVb6gj9MM0rcdV8uEEIJOHat+OJ/CPkIqY=
 github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnrnM=
 github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
 github.com/klauspost/cpuid/v2 v2.4.2 h1:xRw7IZEsAgVCp6trS/DgWbTAqpixhmywgVgBjYGg1bQ=

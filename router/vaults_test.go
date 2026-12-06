@@ -272,3 +272,37 @@ func TestVaultDirectoryOverride(t *testing.T) {
 		t.Fatalf("Configured vault was modified: %v, %v", secrets, err)
 	}
 }
+
+func TestVaultFiltering(t *testing.T) {
+	fixture := newUserWebTestFixture(t)
+	csrfCookie, csrfToken := fixture.csrf()
+	cookie, csrf := fixture.loginWithCSRF(csrfCookie, csrfToken)
+	for _, tc := range []struct {
+		filter string
+		development, production bool
+	}{
+		{"PRD", false, true},
+		{"dvlpmnt", true, false},
+		{"e", true, false},
+		{"private", false, false},
+		{"bob", false, false},
+		{"missing", false, false},
+		{"", true, true},
+	} {
+		response := fixture.send("POST", "/vaults?filter=ignored", url.Values{"filter": {tc.filter}}.Encode(), cookie, csrf)
+		body := response.Body.String()
+		if response.Code != http.StatusOK || (strings.Contains(body, `href="/vaults/development"`) != tc.development) || (strings.Contains(body, `href="/vaults/production"`) != tc.production) || strings.Contains(body, `href="/vaults/private"`) || strings.Contains(body, `href="/vaults/bob"`) || strings.Contains(body, "<html") {
+			t.Fatalf("Unexpected results for %q: %d %s", tc.filter, response.Code, body)
+		}
+		if response.Header().Get("Set-Cookie") == "" {
+			t.Fatal("Filtering did not renew the session cookie")
+		}
+	}
+	if response := fixture.send("POST", "/vaults", "filter=prd", cookie, ""); response.Code != http.StatusPreconditionFailed {
+		t.Fatalf("Filtering without CSRF returned %d", response.Code)
+	}
+	fixture.tabToken = "invalid"
+	if response := fixture.send("POST", "/vaults", "filter=prd", cookie, csrf); response.Code != http.StatusSeeOther {
+		t.Fatalf("Filtering without a valid tab token returned %d", response.Code)
+	}
+}

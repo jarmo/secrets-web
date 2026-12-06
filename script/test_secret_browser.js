@@ -62,7 +62,7 @@ async function harness(withKeyboard = false) {
     getElementById() { return null },
     querySelector(selector) {
       if (selector === 'meta[name=x-csrf-token]') return {content: 'initial'}
-      return selector === '#secrets' ? target : null
+      return selector === '#secrets' || selector === '#vaults' ? target : null
     },
     querySelectorAll() { return [] }
   }
@@ -81,7 +81,7 @@ async function harness(withKeyboard = false) {
       const url = new URL(path, location)
       requests.push({url, options})
       if (url.pathname === '/login') return Promise.resolve({status: 204})
-      if (url.pathname === '/vaults') return Promise.resolve({status: 200, ok: true, url: url.href, text: async () => ''})
+      if (url.pathname === '/vaults' && options.method === 'GET') return Promise.resolve({status: 200, ok: true, url: url.href, text: async () => ''})
       return new Promise(resolve => pending.push({url, options, resolve}))
     }
   }
@@ -664,4 +664,77 @@ test('Escape navigates from an empty vault using the actual App and tab-authenti
   assert.equal(h.escape(), false)
   assert.equal(h.requests.length, before + 1)
   assert.deepEqual(h.errors, [])
+})
+
+test('vault filtering uses authenticated server requests, ignores stale results and preserves focus', async () => {
+  const h = await harness()
+  const input = {value: 'prd', matches: () => false, focus() { h.document.activeElement = this }}
+  const form = {id: '', action: '/vaults', dataset: {container: '#vaults'}, isConnected: true,
+    getAttribute: () => 'POST', closest: () => null, matches: s => s === '.filter[data-container]',
+    elements: {filter: input}, entries: () => [['filter', input.value]]}
+  let opened = 0
+  function item(name) {
+    return {href: 'https://secrets.example.invalid/vaults/' + name, matches: s => s === '#vaults .vault > a',
+      focus() { h.document.activeElement = this }, click() { opened++ }}
+  }
+  const original = item('production'), replacement = item('production'), other = item('development')
+  h.target.contains = node => [original, replacement, other].includes(node)
+  h.target.querySelectorAll = () => [replacement]
+  original.focus()
+  h.emit('submit', form)
+  const old = h.pending.shift()
+  assert.equal(old.url.pathname, '/vaults')
+  assert.equal(old.url.search, '')
+  assert.equal(old.options.method, 'POST')
+  assert.equal(old.options.body.get('filter'), 'prd')
+  assert.equal(old.options.headers['X-Csrf-Token'], 'authenticated')
+  assert.ok(old.options.headers['X-Tab-Token'])
+  input.value = 'PRD'; h.emit('submit', form)
+  h.pending.shift().resolve({status: 200, ok: true, text: async () => 'latest'}); await settle()
+  old.resolve({status: 200, ok: true, text: async () => 'stale'}); await settle()
+  assert.equal(h.target.innerHTML, 'latest')
+  assert.equal(h.document.activeElement, replacement)
+  assert.equal(opened, 0)
+  input.value = 'dev'; h.emit('submit', form)
+  h.target.querySelectorAll = () => [other]
+  h.pending.shift().resolve({status: 200, ok: true, text: async () => 'development'}); await settle()
+  assert.equal(h.document.activeElement, input)
+  form.dataset.openSingle = 'true'; h.emit('submit', form)
+  h.pending.shift().resolve({status: 200, ok: true, text: async () => 'development'}); await settle()
+  assert.equal(opened, 1)
+  assert.deepEqual(h.errors, [])
+})
+
+test('both filters debounce requests and Enter submits immediately for a fresh single match', () => {
+  const listeners = new Map(), clear = {hidden: true}
+  let timer, submits = 0, openSingle
+  const form = {dataset: {}, querySelector: () => ({click() { submits++; openSingle = form.dataset.openSingle; delete form.dataset.openSingle }})}
+  const document = {addEventListener(type, handler) {
+    if (!listeners.has(type)) listeners.set(type, [])
+    listeners.get(type).push(handler)
+  }, querySelectorAll: () => []}
+  vm.runInNewContext(readFileSync(join(__dirname, '../assets/js/auto_suggest.js'), 'utf8') + '\nAutoSuggest()', {
+    document, window: {addEventListener() {}}, setTimeout(fn, delay) { assert.equal(delay, 500); timer = fn; return 1 },
+    clearTimeout() { timer = undefined }
+  })
+  function emit(type, target, key) {
+    const event = {target, key, preventDefault() { this.defaultPrevented = true }}
+    for (const handler of listeners.get(type) || []) handler(event)
+    return event
+  }
+  for (const id of ['vault-filter', 'filter']) {
+    const filter = {id, value: 'p', isConnected: true, classList: {contains: s => s === 'filter-input'},
+      closest: s => s === 'form' ? form : {querySelector: () => clear}}
+    const before = submits
+    emit('input', filter); filter.value = 'prd'; emit('input', filter)
+    assert.equal(submits, before)
+    assert.equal(clear.hidden, false)
+    timer(); assert.equal(submits, before + 1); assert.equal(openSingle, undefined)
+    filter.value = ''; emit('input', filter); assert.equal(clear.hidden, true)
+    assert.equal(emit('keydown', filter, 'Enter').defaultPrevented, true)
+    assert.equal(timer, undefined)
+    assert.equal(submits, before + 2); assert.equal(openSingle, 'true')
+    emit('input', filter); filter.isConnected = false; timer()
+    assert.equal(submits, before + 2)
+  }
 })

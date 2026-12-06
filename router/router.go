@@ -110,6 +110,7 @@ func initRoutes(router *gin.Engine, source path.VaultSource, usersDirectory stri
   userRoutes.GET("/settings", handlers.VaultNavigation(source), handlers.Settings)
   userRoutes.POST("/settings/password", authLimit.Limit(), handlers.ChangeUserPassword(usersDirectory, users))
   userRoutes.GET("/vaults", handlers.VaultNavigation(source), handlers.Vaults())
+  userRoutes.POST("/vaults", handlers.VaultNavigation(source), handlers.FilterVaults)
   userVault := userRoutes.Group("/vaults/:vaultName", middleware.VaultAccess(source))
   userVault.GET("", handlers.VaultNavigation(source), handlers.Index)
   userVault.POST("/secrets", handlers.List)

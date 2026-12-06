@@ -9,7 +9,7 @@ require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
-	github.com/jarmo/secrets v0.0.0-20261204125212-45b0a35e049b
+	github.com/jarmo/secrets v0.0.0-20261206085706-e8bca33f5955
 )
 
 require (

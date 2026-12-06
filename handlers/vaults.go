@@ -7,6 +7,7 @@ import (
   "github.com/gin-contrib/sessions"
   "github.com/gin-gonic/gin"
   "github.com/jarmo/secrets-web/v6/internal/diagnostics"
+  "github.com/jarmo/secrets/filter"
   "github.com/jarmo/secrets/storage"
   "github.com/jarmo/secrets/storage/path"
   "github.com/jarmo/secrets-web/v6/middleware"
@@ -47,4 +48,19 @@ func Vaults() gin.HandlerFunc {
       "csrfToken": middleware.CsrfToken(sessions.Default(c)),
     })
   }
+}
+
+// FilterVaults returns only matching accessible vault links, without redirecting
+// when a filter leaves a single result.
+func FilterVaults(c *gin.Context) {
+  if err := c.Request.ParseForm(); err != nil {
+    c.Status(http.StatusBadRequest)
+    return
+  }
+  vaults := filter.List(c.GetStringSlice("accessibleVaults"), c.Request.PostForm.Get("filter"), func(name string, matches func(string) bool) bool {
+    return matches(name)
+  })
+  c.HTML(http.StatusOK, templates.Path("_vaults"), gin.H{
+    "vaults": vaults,
+  })
 }

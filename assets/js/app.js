@@ -22,7 +22,7 @@ function App(csrfToken) {
       } else if (form.dataset.passkeyAction) {
         managePasskey(form)
       } else if (form.matches(".filter[data-container]")) {
-        searchSecrets(form)
+        searchList(form)
       } else {
         request(form.action, method, form.id === "logout" ? undefined : new FormData(form), form.dataset.container)
       }
@@ -118,7 +118,7 @@ function App(csrfToken) {
 
   this.navigate = navigate
 
-  function searchSecrets(form) {
+  function searchList(form) {
     var seq = ++searchSequence
     var input = form.elements.filter
     var filter = input.value
@@ -137,7 +137,18 @@ function App(csrfToken) {
         // A debounced search may finish after keyboard focus has moved into the list.
         var focused = document.activeElement
         var focusedSecret = focused && focused.matches("#secrets details.secret:not([open]) > summary") && target.contains(focused) ? focused.parentElement.dataset.secretValue : null
+        var focusedVault = focused && focused.matches("#vaults .vault > a") && target.contains(focused) ? focused.href : null
         target.innerHTML = html
+        if (form.dataset.container === "#vaults") {
+          var vaults = target.querySelectorAll(".vault > a")
+          if (openSingle && vaults.length === 1) vaults[0].click()
+          else if (focusedVault) {
+            var replacementVault = Array.from(vaults).find(function(vault) { return vault.href === focusedVault })
+            if (replacementVault) replacementVault.focus()
+            else input.focus()
+          }
+          return
+        }
         var matches = target.querySelectorAll(".secret")
         if (openSingle && matches.length === 1) {
           matches[0].open = true

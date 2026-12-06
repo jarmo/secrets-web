@@ -1,7 +1,7 @@
 function AutoSuggest(returnToVaults) {
   var search = defer(function(event) {
     var target = event.target
-    if (target.id === "filter" && target.isConnected) {
+    if ((target.id === "filter" || target.id === "vault-filter") && target.isConnected) {
       var form = target.closest("form")
       form.querySelector("input[type='submit']").click()
     }
@@ -25,14 +25,7 @@ function AutoSuggest(returnToVaults) {
 
   document.addEventListener('input', function(event) {
     if (event.target.classList && event.target.classList.contains("filter-input")) syncClearButton(event.target)
-    if (event.target.id === "vault-filter") {
-      var filter = event.target.value.toLowerCase()
-      document.querySelectorAll("#vaults .vault").forEach(function(vault) {
-        vault.hidden = !vault.textContent.toLowerCase().includes(filter)
-      })
-    } else {
-      search(event)
-    }
+    search(event)
   })
 
   window.addEventListener('keydown', function(event) {
@@ -85,11 +78,7 @@ function AutoSuggest(returnToVaults) {
   document.addEventListener('keydown', function(event) {
     if (event.key !== "Enter") return
 
-    if (event.target.id === "vault-filter") {
-      event.preventDefault()
-      var matches = document.querySelectorAll("#vaults .vault:not([hidden]) a")
-      if (matches.length === 1) matches[0].click()
-    } else if (event.target.id === "filter") {
+    if (event.target.id === "vault-filter" || event.target.id === "filter") {
       event.preventDefault()
       clearTimeout(deferTimeoutId)
       var form = event.target.closest("form")
