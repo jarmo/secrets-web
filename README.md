@@ -56,7 +56,7 @@ Enter Alice's username and password when prompted by `user-add`. Bob can then lo
 
 After login, the app shows each user's accessible vaults; if there is only one, it opens directly. The **Settings** page lets users change their password for every vault they can access. No password recovery is provided.
 
-Filters match characters in order, ignoring case: `prd` matches `production`, and `apitkn` matches `API token`. Secret filters search names and values; vault filters search vault names. Results remain ordered by name.
+Filters match case-insensitive substrings or compact abbreviations: `prd` matches `production`, and `apitkn` matches `API token`. Secret filters search names and values; vault filters search vault names. Fuzzy matches must occur within a single line of a field. Results remain ordered by name.
 
 Usernames are case-insensitive. Sessions expire after 15 minutes of inactivity. Refreshing or closing a tab, or opening the app in a new tab, requires a new login. Closing a secret editor discards unsaved edits.
 

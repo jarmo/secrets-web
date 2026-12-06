@@ -25,9 +25,9 @@ func TestRouterUserVaultCRUD(t *testing.T) {
     t.Fatal(err)
   }
   const path = "/vaults/production"
-  for _, filter := range []string{"second", "scnd", "SECOND-UNIQUE-VALUE", "SCDUNQVL", second.Id.String(), "missing"} {
+  for _, filter := range []string{"second", "scnd", "SECOND-UNIQUE-VALUE", "SCNDUNQVL", second.Id.String(), "SCDUNQVL", "missing"} {
     res := fixture.send("POST", path+"/secrets", url.Values{"filter": {filter}}.Encode(), cookie, csrf)
-    if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "first-unique-value") || strings.Contains(res.Body.String(), "second-unique-value") || (strings.Contains(res.Body.String(), ">second</span>") != (filter != "missing")) {
+    if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "first-unique-value") || strings.Contains(res.Body.String(), "second-unique-value") || (strings.Contains(res.Body.String(), ">second</span>") != (filter != "missing" && filter != "SCDUNQVL")) {
       t.Fatalf("Unexpected search response: %d %s", res.Code, res.Body.String())
     }
   }
@@ -127,5 +127,30 @@ func TestEmbeddedPublicAssetsExcludeTemplates(t *testing.T) {
   res = fixture.send("GET", "/public/templates/views/login.tmpl", "", "", "")
   if res.Code != http.StatusNotFound {
     t.Fatal("Template exposed as public asset", res.Code)
+  }
+}
+
+func TestSecretFilteringRelevance(t *testing.T) {
+  fixture := newUserWebTestFixture(t)
+  csrfCookie, csrfToken := fixture.csrf()
+  cookie, csrf := fixture.loginWithCSRF(csrfCookie, csrfToken)
+  key, err := fixture.bob.Unlock([]byte(fixture.userPassword))
+  if err != nil {
+    t.Fatal(err)
+  }
+  entries := []secret.Secret{
+    secret.New("Dashboard credentials", "opaque"),
+    secret.New("Service config", "host: DASHBOARD\nport: 443"),
+    secret.New("Other config", "host: dash-board\nport: 443"),
+    secret.New("Other value", "d1234a1234s1234h1234b1234o1234a1234r1234d"),
+    secret.New("Split config", "host: dash\nboard"),
+  }
+  if err := storage.WriteForUser(fixture.productionPath, key, entries); err != nil {
+    t.Fatal(err)
+  }
+  res := fixture.send("POST", "/vaults/production/secrets", url.Values{"filter": {"dashboard"}}.Encode(), cookie, csrf)
+  body := res.Body.String()
+  if res.Code != http.StatusOK || !strings.Contains(body, ">Dashboard credentials</span>") || !strings.Contains(body, ">Service config</span>") || !strings.Contains(body, ">Other config</span>") || strings.Contains(body, ">Other value</span>") || strings.Contains(body, ">Split config</span>") || strings.Contains(body, "host: DASHBOARD") || strings.Contains(body, "host: dash-board") {
+    t.Fatalf("Unexpected search response: %d %s", res.Code, body)
   }
 }
