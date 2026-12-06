@@ -46,15 +46,16 @@ test('tap, open-secret and keyboard focus highlights do not depend on hover', ()
   assert.match(css, /\.secret:has\(> \.secret-summary:focus-visible\)\s*\{[^}]*outline: 3px solid var\(--focus\);/)
 })
 
-async function harness(withKeyboard = false) {
-  const listeners = new Map(), keyHandlers = [], pending = [], errors = [], requests = []
+async function harness(withKeyboard = false, loginResponses = []) {
+  const listeners = new Map(), windowListeners = new Map(), keyHandlers = [], pending = [], errors = [], requests = []
+  let checkAccount, cleared = 0
   const target = {isConnected: true, innerHTML: '', querySelectorAll: () => []}
   const location = new URL('https://secrets.example.invalid/')
   function navigate(path) { location.href = new URL(path, location).href }
   location.replace = navigate
   location.assign = navigate
   const document = {
-    body: {}, head: {appendChild() {}},
+    body: {replaceChildren() { this.innerHTML = ''; cleared++ }}, head: {appendChild() {}},
     addEventListener(type, handler) {
       if (!listeners.has(type)) listeners.set(type, [])
       listeners.get(type).push(handler)
@@ -69,18 +70,21 @@ async function harness(withKeyboard = false) {
   const context = {
     document, location, URL, URLSearchParams, Uint8Array, crypto: webcrypto, btoa,
     history: {pushState: (_, __, path) => navigate(path), replaceState: (_, __, path) => navigate(path)},
-    window: {addEventListener(type, handler) { if (type === 'keydown') keyHandlers.push(handler) }, scrollTo() {}}, setInterval() {},
+    window: {addEventListener(type, handler) {
+      if (type === 'keydown') keyHandlers.push(handler)
+      else windowListeners.set(type, handler)
+    }, scrollTo() {}}, setInterval(handler, delay) { assert.equal(delay, 5000); checkAccount = handler },
     Preferences: {set() {}}, Toast: {error: message => errors.push(message)},
     FormData: class { constructor(form) { this.entries = form.entries() } [Symbol.iterator]() { return this.entries[Symbol.iterator]() } },
-    DOMParser: class { parseFromString() { return {title: 'Vault', body: {innerHTML: ''}, querySelector(s) {
+    DOMParser: class { parseFromString(html) { return {title: 'Vault', body: {innerHTML: html}, querySelector(s) {
       if (s === 'main.app-shell') return {}
-      if (s === 'meta[name="x-csrf-token"]') return {content: 'authenticated'}
+      if (s === 'meta[name="x-csrf-token"]') return {content: html === 'csrf retry' ? 'renewed' : 'authenticated'}
       return null
     }} } },
     fetch(path, options) {
       const url = new URL(path, location)
-      requests.push({url, options})
-      if (url.pathname === '/login') return Promise.resolve({status: 204})
+      requests.push({url, options: {...options, headers: {...options.headers}}})
+      if (url.pathname === '/login') return Promise.resolve(loginResponses.shift() || {status: 204})
       if (url.pathname === '/vaults' && options.method === 'GET') return Promise.resolve({status: 200, ok: true, url: url.href, text: async () => ''})
       return new Promise(resolve => pending.push({url, options, resolve}))
     }
@@ -88,7 +92,9 @@ async function harness(withKeyboard = false) {
   const emit = (type, target, extra = {}) => {
     const event = {target, preventDefault() { this.defaultPrevented = true }, ...extra}
     for (const handler of listeners.get(type) || []) handler(event)
+    return event
   }
+  vm.runInNewContext(readFileSync(join(__dirname, '../assets/js/passkeys.js'), 'utf8'), context)
   if (withKeyboard) {
     const scripts = ['details', 'auto_suggest', 'initialize_app'].map(name => readFileSync(join(__dirname, '../assets/js', name + '.js'), 'utf8'))
     vm.runInNewContext([source, ...scripts].join('\n'), context)
@@ -106,7 +112,8 @@ async function harness(withKeyboard = false) {
     querySelector: () => ({disabled: false}), entries: () => [['username', 'bob'], ['password', 'example']]})
   await settle()
   assert.equal(location.pathname, '/vaults')
-  return {emit, pending, errors, target, document, location, requests, escape}
+  return {emit, pending, errors, target, document, location, requests, escape, checkAccount,
+    windowEvent(type, event = {}) { windowListeners.get(type)(event) }, get cleared() { return cleared }}
 }
 
 function editor() {
@@ -489,7 +496,10 @@ function escapeHarness(page, kind = 'secret', value = 'term', hasFilter = page !
     for (const handler of keyHandlers) { handler(event); if (event.stopped) break }
     return event.defaultPrevented
   }
-  return {filter, clear, panel, editor, confirmation, summary, otherTargets, escape, get focused() { return focused },
+  return {filter, clear, panel, editor, confirmation, summary, otherTargets, escape,
+    clickClear() {
+      for (const handler of listeners.get('click') || []) handler({target: {closest: s => s === '[data-clear-filter]' ? clear : null}})
+    }, get focused() { return focused },
     get clicks() { return clicks }, get inputs() { return inputs }}
 }
 
@@ -736,5 +746,256 @@ test('both filters debounce requests and Enter submits immediately for a fresh s
     assert.equal(submits, before + 2); assert.equal(openSingle, 'true')
     emit('input', filter); filter.isConnected = false; timer()
     assert.equal(submits, before + 2)
+  }
+})
+
+// Session checks must not apply a response to a different page or a cleared tab.
+function follow(h, path, html = 'account page') {
+  const link = {href: new URL(path, h.location).href, hasAttribute: () => false}
+  const event = h.emit('click', {closest: () => link}, {button: 0})
+  assert.equal(event.defaultPrevented, true)
+  const request = h.pending.shift()
+  assert.equal(request.url.pathname, path)
+  request.resolve({status: 200, ok: true, url: link.href, text: async () => html})
+  return settle()
+}
+
+test('session checks use tab authentication, include the current vault and redirect when access is revoked', async () => {
+  const h = await harness()
+  await follow(h, '/vaults/production')
+  const query = h.document.querySelector
+  h.document.querySelector = s => s === 'meta[name="x-vault-name"]' ? {content: 'production & test', remove() {}} : query(s)
+  const token = h.requests[0].options.headers['X-Tab-Token']
+  h.checkAccount()
+  const status = h.pending.shift()
+  assert.equal(status.url.pathname, '/session/status')
+  assert.equal(status.url.searchParams.get('vault'), 'production & test')
+  assert.equal(status.options.method, 'GET')
+  assert.equal(status.options.headers['X-Tab-Token'], token)
+  assert.equal(status.options.cache, 'no-store')
+  assert.equal(status.options.credentials, 'same-origin')
+  status.resolve({status: 204}); await settle()
+  assert.equal(h.location.pathname, '/vaults/production')
+  h.checkAccount()
+  h.pending.shift().resolve({status: 403}); await settle()
+  assert.equal(h.location.pathname, '/vaults')
+  assert.equal(h.requests.at(-1).options.headers['X-Tab-Token'], token)
+})
+
+test('session expiry is ignored after navigation but forces login on the current page', async () => {
+  const h = await harness()
+  h.checkAccount()
+  const old = h.pending.shift()
+  await follow(h, '/settings')
+  old.resolve({status: 401}); await settle()
+  assert.equal(h.location.pathname, '/settings')
+  h.document.hidden = true
+  h.emit('visibilitychange', h.document)
+  assert.equal(h.pending.length, 0)
+  h.document.hidden = false
+  h.emit('visibilitychange', h.document)
+  assert.equal(h.pending.length, 1)
+  h.pending.shift().resolve({status: 401}); await settle()
+  assert.equal(h.location.pathname, '/')
+})
+
+test('pagehide clears authenticated DOM and ignores late secret responses; restored pages require login', async () => {
+  const h = await harness(), e = editor()
+  h.document.body.innerHTML = 'authenticated content'
+  e.panel.open = true; h.emit('toggle', e.panel)
+  const request = h.pending.shift()
+  h.windowEvent('pagehide')
+  assert.equal(h.cleared, 1)
+  assert.equal(h.document.body.innerHTML, '')
+  answer(request, {name: 'Secret', value: 'late value'}); await settle()
+  assert.equal(e.value.value, '')
+  assert.equal(e.value.disabled, true)
+  h.checkAccount()
+  assert.equal(h.pending.length, 0)
+  h.windowEvent('pageshow', {persisted: true})
+  assert.equal(h.location.pathname, '/')
+})
+
+test('navigation ignores external, download, target and modified links; stale pages cannot replace the current page', async () => {
+  const h = await harness(), before = h.requests.length
+  const cases = [
+    [{href: 'https://other.invalid/vaults'}, {}],
+    [{href: new URL('/help', h.location).href}, {}],
+    [{href: new URL('/settings', h.location).href, target: '_blank'}, {}],
+    [{href: new URL('/settings', h.location).href, hasAttribute: s => s === 'download'}, {}],
+    [{href: new URL('/settings', h.location).href}, {ctrlKey: true}],
+    [{href: new URL('/settings', h.location).href}, {button: 1}]
+  ]
+  for (const [link, extra] of cases) {
+    const event = h.emit('click', {closest: () => ({hasAttribute: () => false, ...link})}, {button: 0, ...extra})
+    assert.equal(event.defaultPrevented, undefined)
+  }
+  assert.equal(h.requests.length, before)
+  const link = {href: new URL('/vaults/production', h.location).href, hasAttribute: () => false}
+  h.emit('click', {closest: () => link}, {button: 0})
+  const old = h.pending.shift()
+  await follow(h, '/settings')
+  old.resolve({status: 200, ok: true, url: link.href, text: async () => 'stale vault'}); await settle()
+  assert.equal(h.location.pathname, '/settings')
+  assert.equal(h.document.body.innerHTML, 'account page')
+  h.location.pathname = '/vaults/production'
+  h.windowEvent('popstate')
+  const back = h.pending.shift()
+  assert.equal(back.url.pathname, '/vaults/production')
+  assert.equal(back.options.headers['X-Tab-Token'], h.requests[0].options.headers['X-Tab-Token'])
+  back.resolve({status: 200, ok: true, url: link.href, text: async () => 'vault'}); await settle()
+  assert.equal(h.location.pathname, '/vaults/production')
+})
+
+test('failed secret loading leaves editing disabled and closing the panel permits retry', async () => {
+  const h = await harness(), e = editor()
+  e.panel.open = true; h.emit('toggle', e.panel)
+  h.pending.shift().resolve({status: 500, ok: false}); await settle()
+  assert.equal(e.value.placeholder, 'Unable to load secret')
+  assert.equal(e.value.disabled, true)
+  assert.equal(e.name.disabled, true)
+  assert.equal(e.save.disabled, true)
+  assert.equal(e.remove.disabled, true)
+  assert.deepEqual(h.errors, ['Unable to load secret. Close and reopen it to retry.'])
+  e.panel.open = false; h.emit('toggle', e.panel)
+  assert.equal(e.value.placeholder, 'Loading secret…')
+  e.panel.open = true; h.emit('toggle', e.panel)
+  answer(h.pending.shift(), {name: 'Secret', value: 'retried'}); await settle()
+  assert.equal(e.value.value, 'retried')
+  assert.equal(e.save.disabled, false)
+})
+
+test('logout and password changes use authenticated POST and return to login on success', async () => {
+  for (const [id, path] of [['logout', '/logout'], ['', '/settings/password']]) {
+    const h = await harness()
+    const fields = [['currentPassword', 'old password'], ['newPassword', 'new password'], ['confirmation', 'new password']]
+    h.emit('submit', {id, action: path, dataset: {}, getAttribute: () => 'POST', closest: () => null,
+      matches: () => false, entries: () => fields})
+    const request = h.pending.shift()
+    assert.equal(request.url.pathname, path)
+    assert.equal(request.options.method, 'POST')
+    assert.equal(request.options.headers['X-Csrf-Token'], 'authenticated')
+    assert.equal(request.options.headers['X-Tab-Token'], h.requests[0].options.headers['X-Tab-Token'])
+    if (id === 'logout') assert.equal(request.options.body, undefined)
+    else assert.deepEqual([...request.options.body], fields)
+    request.resolve({status: 204}); await settle()
+    assert.equal(h.location.pathname, '/')
+  }
+})
+
+test('password change validation errors are shown without navigating away', async () => {
+  const h = await harness()
+  await follow(h, '/settings')
+  h.emit('submit', {id: '', action: '/settings/password', dataset: {}, getAttribute: () => 'POST',
+    closest: () => null, matches: () => false, entries: () => []})
+  h.pending.shift().resolve({status: 400, ok: false, text: async () => 'Invalid current password'}); await settle()
+  assert.deepEqual(h.errors, ['Invalid current password'])
+  assert.equal(h.location.pathname, '/settings')
+})
+
+test('clear filter button resets the value, focuses the field and dispatches a search input event', () => {
+  for (const page of ['vaults', 'secrets']) {
+    const h = escapeHarness(page)
+    // Use the real click and input handlers, not an Escape event.
+    h.clear.closest = () => ({querySelector: () => h.filter})
+    h.clickClear()
+    assert.equal(h.filter.value, '')
+    assert.equal(h.clear.hidden, true)
+    assert.equal(h.focused, h.filter)
+    assert.equal(h.inputs, 1)
+  }
+})
+
+test('login retries a stale CSRF token once while retaining the same pending tab token', async () => {
+  const h = await harness(false, [{status: 412, clone: () => ({text: async () => 'csrf retry'})}])
+  const attempts = h.requests.filter(request => request.url.pathname === '/login')
+  assert.equal(attempts.length, 2)
+  const [first, retry] = attempts
+  assert.equal(first.options.headers['X-Csrf-Token'], 'initial')
+  assert.equal(retry.options.headers['X-Csrf-Token'], 'renewed')
+  const token = first.options.headers['X-Tab-Token']
+  assert.match(token, /^[A-Za-z0-9_-]{43}$/)
+  assert.equal(retry.options.headers['X-Tab-Token'], token)
+  assert.equal(retry.options.body.get('username'), 'bob')
+  assert.equal(retry.options.body.get('password'), 'example')
+  assert.equal(h.requests.at(-1).options.headers['X-Tab-Token'], token)
+  assert.deepEqual(h.errors, [])
+})
+
+test('passkey removal clears the password immediately, blocks duplicate submission and refreshes settings', async () => {
+  const h = await harness()
+  await follow(h, '/settings')
+  const button = {disabled: false}, settings = {open: false}
+  h.document.getElementById = id => id === 'passkey-settings' ? settings : null
+  const form = {id: '', action: '/settings/passkeys/remove', dataset: {passkeyAction: 'remove'}, getAttribute: () => 'POST',
+    closest: () => null, elements: {id: {value: 'credential-id'}, password: {value: 'example password'}}, querySelector: () => button}
+  h.emit('submit', form)
+  assert.equal(form.elements.password.value, '')
+  assert.equal(button.disabled, true)
+  h.emit('submit', form)
+  assert.equal(h.pending.length, 1)
+  const request = h.pending.shift()
+  assert.equal(request.url.pathname, '/settings/passkeys/remove')
+  assert.equal(request.options.method, 'POST')
+  assert.equal(request.options.headers['Content-Type'], 'application/json')
+  assert.equal(request.options.headers['X-Csrf-Token'], 'authenticated')
+  assert.equal(request.options.headers['X-Tab-Token'], h.requests[0].options.headers['X-Tab-Token'])
+  assert.deepEqual(JSON.parse(request.options.body), {password: 'example password', id: 'credential-id'})
+  request.resolve({status: 204}); await settle()
+  const refresh = h.pending.shift()
+  assert.equal(refresh.url.pathname, '/settings')
+  assert.equal(refresh.options.method, 'GET')
+  refresh.resolve({status: 200, ok: true, url: refresh.url.href, text: async () => 'updated settings'}); await settle()
+  assert.equal(settings.open, true)
+  assert.equal(button.disabled, false)
+  assert.equal(h.document.body.innerHTML, 'updated settings')
+  assert.deepEqual(h.errors, [])
+})
+
+test('password verification keeps its password out of the DOM after submission and navigates to vaults on success', async () => {
+  const h = await harness()
+  await follow(h, '/verify-password')
+  const button = {disabled: false}
+  const form = {id: '', action: '/verify-password', dataset: {passkeyAction: 'verify'}, getAttribute: () => 'POST',
+    closest: () => null, elements: {password: {value: 'example password'}}, querySelector: () => button}
+  h.emit('submit', form)
+  assert.equal(form.elements.password.value, '')
+  assert.equal(button.disabled, true)
+  const request = h.pending.shift()
+  assert.equal(request.url.pathname, '/verify-password')
+  assert.deepEqual(JSON.parse(request.options.body), {password: 'example password'})
+  request.resolve({status: 400, text: async () => 'Invalid password'}); await settle()
+  assert.equal(h.location.pathname, '/verify-password')
+  assert.equal(button.disabled, false)
+  assert.deepEqual(h.errors, ['Invalid password'])
+  form.elements.password.value = 'correct password'; h.emit('submit', form)
+  h.pending.shift().resolve({status: 204}); await settle()
+  assert.equal(h.location.pathname, '/vaults')
+  assert.equal(button.disabled, false)
+  assert.equal(form.elements.password.value, '')
+})
+
+test('secret mutations send authenticated form bodies and render the returned vault page', async () => {
+  for (const [method, path, fields] of [
+    ['POST', '/vaults/production', [['name', 'Example'], ['value', 'multi\nline']]],
+    ['PUT', '/vaults/production/id', [['name', 'Updated'], ['value', 'changed']]],
+    ['DELETE', '/vaults/production/id', []]
+  ]) {
+    const h = await harness()
+    await follow(h, '/vaults/production')
+    h.emit('submit', {id: '', action: path, dataset: {}, getAttribute: () => method,
+      closest: () => null, matches: () => false, entries: () => fields})
+    const request = h.pending.shift()
+    assert.equal(request.url.pathname, path)
+    assert.equal(request.url.search, '')
+    assert.equal(request.options.method, method)
+    assert.equal(request.options.headers['X-Csrf-Token'], 'authenticated')
+    assert.equal(request.options.headers['X-Tab-Token'], h.requests[0].options.headers['X-Tab-Token'])
+    assert.deepEqual([...request.options.body], fields)
+    request.resolve({status: 200, ok: true, redirected: true, url: new URL('/vaults/production', h.location).href,
+      text: async () => 'updated vault'}); await settle()
+    assert.equal(h.document.body.innerHTML, 'updated vault')
+    assert.equal(h.location.pathname, '/vaults/production')
+    assert.deepEqual(h.errors, [])
   }
 })

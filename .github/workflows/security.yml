@@ -41,7 +41,7 @@ jobs:
       - name: Check browser JavaScript syntax
         run: |
           for file in assets/js/*.js; do node --check "$file"; done
-          node --test script/test_secret_browser.js
+          node --test script/test_*.js
       - name: Check known vulnerabilities
         run: |
           GOFLAGS= go install golang.org/x/vuln/cmd/govulncheck@v1.10.0

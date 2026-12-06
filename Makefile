@@ -37,7 +37,7 @@ vet: vendor
 
 test: vet
 	script/run_tests.sh
-	node --test script/test_secret_browser.js
+	node --test script/test_*.js
 
 race: vendor
 	GIN_MODE=test go test -mod=vendor -race ./...
