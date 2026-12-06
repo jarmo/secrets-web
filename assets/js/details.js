@@ -78,7 +78,7 @@ window.addEventListener("keydown", function(event) {
   if (event.repeat) return
   panel.open = false
   if (panel.matches("#secrets details.secret")) resetDeleteConfirmation(panel)
-  var filter = panel.matches("#add-secret, #secrets details.secret") && document.getElementById("filter")
+  var filter = panel.matches("#add-secret") && document.getElementById("filter")
   if (filter) filter.focus()
   else panel.querySelector("summary").focus({preventScroll: true})
 }, true)

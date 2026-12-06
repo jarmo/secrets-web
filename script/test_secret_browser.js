@@ -462,8 +462,10 @@ function escapeHarness(page, kind = 'secret', value = 'term', hasFilter = page !
     }}
   const confirmation = {hidden: false}, toggle = {setAttribute() {}}
   const summary = {closest: () => null, focus() { focused = this }}
+  const nextSummary = {closest: () => null, focus() { focused = this }}
   const panel = {open: false, matches(s) {
     if (s === '#secrets details.secret') return kind === 'secret'
+    if (s === '#add-secret') return kind === 'add'
     if (s === '#add-secret, #secrets details.secret') return kind !== 'passkey'
     return false
   }, querySelector(s) { return {'summary': summary, '.delete-confirm-body': confirmation, '[data-delete-toggle]': toggle}[s] }}
@@ -478,10 +480,13 @@ function escapeHarness(page, kind = 'secret', value = 'term', hasFilter = page !
     },
     getElementById: id => hasFilter && id === filter.id ? filter : null,
     querySelector(s) {
-      if (s === selector) return panel.open ? panel : null
+      if (s === selector || s === '#add-secret[open], #secrets details.secret[open]') return panel.open ? panel : null
       assert.fail('Unexpected selector ' + s)
     },
-    querySelectorAll(s) { return s === '.filter-input' && hasFilter ? [filter] : [] }
+    querySelectorAll(s) {
+      if (s === '#secrets details.secret > summary') return [summary, nextSummary]
+      return s === '.filter-input' && hasFilter ? [filter] : []
+    }
   }
   const context = {document, location, window: {addEventListener(type, handler, capture) {
     assert.equal(type, 'keydown'); assert.equal(capture, true); keyHandlers.push(handler)
@@ -490,25 +495,36 @@ function escapeHarness(page, kind = 'secret', value = 'term', hasFilter = page !
   // Match the script registration order on the authenticated application page.
   vm.runInNewContext(readFileSync(join(__dirname, '../assets/js/details.js'), 'utf8'), context)
   vm.runInNewContext(readFileSync(join(__dirname, '../assets/js/auto_suggest.js'), 'utf8') + '\nAutoSuggest(returnToVaults)', context)
-  function escape(repeat = false) {
-    const event = {key: 'Escape', repeat, target: focused, defaultPrevented: false, stopped: false,
+  function key(key, repeat = false) {
+    const event = {key, repeat, target: focused, defaultPrevented: false, stopped: false,
       preventDefault() { this.defaultPrevented = true }, stopImmediatePropagation() { this.stopped = true }}
     for (const handler of keyHandlers) { handler(event); if (event.stopped) break }
+    if (!event.stopped) {
+      for (const handler of listeners.get('keydown') || []) handler(event)
+    }
     return event.defaultPrevented
   }
-  return {filter, clear, panel, editor, confirmation, summary, otherTargets, escape,
+  return {filter, clear, panel, editor, confirmation, summary, nextSummary, otherTargets, key,
+    escape(repeat = false) { return key('Escape', repeat) },
     clickClear() {
       for (const handler of listeners.get('click') || []) handler({target: {closest: s => s === '[data-clear-filter]' ? clear : null}})
     }, get focused() { return focused },
     get clicks() { return clicks }, get inputs() { return inputs }}
 }
 
-test('Escape closes secret details, focuses filter, clears it, then navigates to vaults', () => {
+test('Escape closes secret details, focuses its summary, focuses filter, clears it, then navigates to vaults', () => {
   const h = escapeHarness('secrets')
   h.panel.open = true; h.editor.focus()
   assert.equal(h.escape(), true)
   assert.equal(h.panel.open, false)
   assert.equal(h.confirmation.hidden, true)
+  assert.equal(h.focused, h.summary)
+  assert.equal(h.filter.value, 'term')
+  assert.equal(h.inputs, 0)
+  assert.equal(h.escape(true), true)
+  assert.equal(h.focused, h.summary)
+  assert.equal(h.filter.value, 'term')
+  assert.equal(h.escape(), true)
   assert.equal(h.focused, h.filter)
   assert.equal(h.filter.value, 'term')
   assert.equal(h.inputs, 0)
@@ -524,14 +540,36 @@ test('Escape closes secret details, focuses filter, clears it, then navigates to
   h.escape(); assert.equal(h.clicks, 1) // Navigation already pending.
 })
 
+test('arrow and Tab navigation resume on the closed secret after Escape', () => {
+  const h = escapeHarness('secrets')
+  h.panel.open = true; h.editor.focus()
+  assert.equal(h.key('ArrowDown'), false)
+  assert.equal(h.escape(), true)
+  assert.equal(h.focused, h.summary)
+  assert.equal(h.key('Tab'), false) // Leave native Tab traversal alone.
+  assert.equal(h.key('ArrowDown'), true)
+  assert.equal(h.focused, h.nextSummary)
+  assert.equal(h.key('ArrowUp'), true)
+  assert.equal(h.focused, h.summary)
+  assert.equal(h.escape(), true)
+  assert.equal(h.focused, h.filter)
+  assert.equal(h.filter.value, 'term')
+  assert.equal(h.inputs, 0)
+})
+
 test('Escape prioritizes open details even when the filter is focused or empty', () => {
   for (const kind of ['secret', 'add']) {
     const h = escapeHarness('secrets', kind, '')
     h.panel.open = true; h.filter.focus()
     h.escape()
     assert.equal(h.panel.open, false)
-    assert.equal(h.focused, h.filter)
+    assert.equal(h.focused, kind === 'secret' ? h.summary : h.filter)
     assert.equal(h.clicks, 0)
+    if (kind === 'secret') {
+      h.escape()
+      assert.equal(h.focused, h.filter)
+      assert.equal(h.clicks, 0)
+    }
     h.escape(); assert.equal(h.clicks, 1)
   }
 })
@@ -598,7 +636,7 @@ test('Escape closes open details before focusing or clearing the filter, regardl
       target.focus()
       assert.equal(h.escape(), true)
       assert.equal(h.panel.open, false)
-      assert.equal(h.focused, h.filter)
+      assert.equal(h.focused, kind === 'secret' ? h.summary : h.filter)
       assert.equal(h.filter.value, 'term')
       assert.equal(h.inputs, 0)
       assert.equal(h.clicks, 0)
