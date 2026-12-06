@@ -1,4 +1,5 @@
 document.addEventListener("DOMContentLoaded", function() {
-  new App(document.querySelector("meta[name=x-csrf-token]").content).initialize()
-  AutoSuggest()
+  var app = new App(document.querySelector("meta[name=x-csrf-token]").content)
+  app.initialize()
+  AutoSuggest(function() { app.navigate("/vaults") })
 })

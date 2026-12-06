@@ -69,13 +69,16 @@ document.addEventListener("submit", function(event) {
 }, true)
 
 window.addEventListener("keydown", function(event) {
-  if (event.key !== "Escape" || event.target.matches(".filter-input")) return
+  if (event.key !== "Escape") return
   var selector = "#add-secret[open], #secrets details.secret[open], #passkey-settings[open] #add-passkey[open], #passkey-settings[open] #passkeys details.secret[open]"
   var panel = event.target.closest(selector) || document.querySelector(selector)
   if (!panel) return
   event.preventDefault()
   event.stopImmediatePropagation()
+  if (event.repeat) return
   panel.open = false
   if (panel.matches("#secrets details.secret")) resetDeleteConfirmation(panel)
-  panel.querySelector("summary").focus({preventScroll: true})
+  var filter = panel.matches("#add-secret, #secrets details.secret") && document.getElementById("filter")
+  if (filter) filter.focus()
+  else panel.querySelector("summary").focus({preventScroll: true})
 }, true)

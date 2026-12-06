@@ -25,8 +25,8 @@ test('add and edit secret value fields both disable wrapping', () => {
   assert.match(rule[1], /(?:^|;)\s*overflow-x:\s*auto\s*;/)
 })
 
-async function harness() {
-  const listeners = new Map(), pending = [], errors = []
+async function harness(withKeyboard = false) {
+  const listeners = new Map(), keyHandlers = [], pending = [], errors = [], requests = []
   const target = {isConnected: true, innerHTML: '', querySelectorAll: () => []}
   const location = new URL('https://secrets.example.invalid/')
   function navigate(path) { location.href = new URL(path, location).href }
@@ -34,15 +34,21 @@ async function harness() {
   location.assign = navigate
   const document = {
     body: {}, head: {appendChild() {}},
-    addEventListener(type, handler) { listeners.set(type, handler) },
+    addEventListener(type, handler) {
+      if (!listeners.has(type)) listeners.set(type, [])
+      listeners.get(type).push(handler)
+    },
     getElementById() { return null },
-    querySelector(selector) { return selector === '#secrets' ? target : null },
+    querySelector(selector) {
+      if (selector === 'meta[name=x-csrf-token]') return {content: 'initial'}
+      return selector === '#secrets' ? target : null
+    },
     querySelectorAll() { return [] }
   }
   const context = {
     document, location, URL, URLSearchParams, Uint8Array, crypto: webcrypto, btoa,
     history: {pushState: (_, __, path) => navigate(path), replaceState: (_, __, path) => navigate(path)},
-    window: {addEventListener() {}, scrollTo() {}}, setInterval() {},
+    window: {addEventListener(type, handler) { if (type === 'keydown') keyHandlers.push(handler) }, scrollTo() {}}, setInterval() {},
     Preferences: {set() {}}, Toast: {error: message => errors.push(message)},
     FormData: class { constructor(form) { this.entries = form.entries() } [Symbol.iterator]() { return this.entries[Symbol.iterator]() } },
     DOMParser: class { parseFromString() { return {title: 'Vault', body: {innerHTML: ''}, querySelector(s) {
@@ -52,18 +58,34 @@ async function harness() {
     }} } },
     fetch(path, options) {
       const url = new URL(path, location)
+      requests.push({url, options})
       if (url.pathname === '/login') return Promise.resolve({status: 204})
       if (url.pathname === '/vaults') return Promise.resolve({status: 200, ok: true, url: url.href, text: async () => ''})
       return new Promise(resolve => pending.push({url, options, resolve}))
     }
   }
-  vm.runInNewContext(source + '\nnew App("initial").initialize()', context)
-  const emit = (type, target) => listeners.get(type)({target, preventDefault() {}})
+  const emit = (type, target, extra = {}) => {
+    const event = {target, preventDefault() { this.defaultPrevented = true }, ...extra}
+    for (const handler of listeners.get(type) || []) handler(event)
+  }
+  if (withKeyboard) {
+    const scripts = ['details', 'auto_suggest', 'initialize_app'].map(name => readFileSync(join(__dirname, '../assets/js', name + '.js'), 'utf8'))
+    vm.runInNewContext([source, ...scripts].join('\n'), context)
+    emit('DOMContentLoaded')
+  } else {
+    vm.runInNewContext(source + '\nnew App("initial").initialize()', context)
+  }
+  const escape = (repeat = false) => {
+    const event = {key: 'Escape', repeat, target: {closest: () => null},
+      preventDefault() { this.defaultPrevented = true }, stopImmediatePropagation() { this.stopped = true }}
+    for (const handler of keyHandlers) { handler(event); if (event.stopped) break }
+    return !!event.defaultPrevented
+  }
   emit('submit', {id: 'login', action: '/login', getAttribute: () => 'POST', closest: () => null,
     querySelector: () => ({disabled: false}), entries: () => [['username', 'bob'], ['password', 'example']]})
   await settle()
   assert.equal(location.pathname, '/vaults')
-  return {emit, pending, errors, target, document}
+  return {emit, pending, errors, target, document, location, requests, escape}
 }
 
 function editor() {
@@ -394,5 +416,231 @@ test('search results retain a focused secret by identity or return focus to the 
   h.emit('submit', form)
   h.pending.shift().resolve({status: 200, ok: true, text: async () => 'changed results'}); await settle()
   assert.equal(h.document.activeElement, input)
+  assert.deepEqual(h.errors, [])
+})
+
+function escapeHarness(page, kind = 'secret', value = 'term', hasFilter = page !== 'settings') {
+  const keyHandlers = [], listeners = new Map(), location = {pathname: {vaults: '/vaults', secrets: '/vaults/production', settings: '/settings', login: '/'}[page]}
+  let focused, clicks = 0, inputs = 0
+  const selector = '#add-secret[open], #secrets details.secret[open], #passkey-settings[open] #add-passkey[open], #passkey-settings[open] #passkeys details.secret[open]'
+  const clear = {hidden: false}
+  const filter = {id: page === 'vaults' ? 'vault-filter' : 'filter', value, isConnected: true,
+    matches: s => s === '.filter-input', classList: {contains: s => s === 'filter-input'},
+    closest: s => s === '.filter' ? {querySelector: () => clear} : null,
+    focus() { focused = this }, dispatchEvent(event) {
+      inputs++
+      assert.equal(event.type, 'input'); assert.equal(event.bubbles, true)
+      for (const handler of listeners.get('input') || []) handler({target: this})
+    }}
+  const confirmation = {hidden: false}, toggle = {setAttribute() {}}
+  const summary = {closest: () => null, focus() { focused = this }}
+  const panel = {open: false, matches(s) {
+    if (s === '#secrets details.secret') return kind === 'secret'
+    if (s === '#add-secret, #secrets details.secret') return kind !== 'passkey'
+    return false
+  }, querySelector(s) { return {'summary': summary, '.delete-confirm-body': confirmation, '[data-delete-toggle]': toggle}[s] }}
+  confirmation.querySelector = () => null
+  const editor = {matches: () => false, closest: s => s === selector && panel.open ? panel : null, focus() { focused = this }}
+  const otherTargets = ['list-item', 'settings-link', 'theme-button', 'body'].map(id => ({id,
+    closest: () => null, matches: () => false, focus() { focused = this }}))
+  const document = {
+    addEventListener(type, handler) {
+      if (!listeners.has(type)) listeners.set(type, [])
+      listeners.get(type).push(handler)
+    },
+    getElementById: id => hasFilter && id === filter.id ? filter : null,
+    querySelector(s) {
+      if (s === selector) return panel.open ? panel : null
+      assert.fail('Unexpected selector ' + s)
+    },
+    querySelectorAll(s) { return s === '.filter-input' && hasFilter ? [filter] : [] }
+  }
+  const context = {document, location, window: {addEventListener(type, handler, capture) {
+    assert.equal(type, 'keydown'); assert.equal(capture, true); keyHandlers.push(handler)
+  }}, Event: class { constructor(type, options) { this.type = type; Object.assign(this, options) } },
+    setTimeout() {}, clearTimeout() {}, returnToVaults() { clicks++; location.pathname = '/vaults' }}
+  // Match the script registration order on the authenticated application page.
+  vm.runInNewContext(readFileSync(join(__dirname, '../assets/js/details.js'), 'utf8'), context)
+  vm.runInNewContext(readFileSync(join(__dirname, '../assets/js/auto_suggest.js'), 'utf8') + '\nAutoSuggest(returnToVaults)', context)
+  function escape(repeat = false) {
+    const event = {key: 'Escape', repeat, target: focused, defaultPrevented: false, stopped: false,
+      preventDefault() { this.defaultPrevented = true }, stopImmediatePropagation() { this.stopped = true }}
+    for (const handler of keyHandlers) { handler(event); if (event.stopped) break }
+    return event.defaultPrevented
+  }
+  return {filter, clear, panel, editor, confirmation, summary, otherTargets, escape, get focused() { return focused },
+    get clicks() { return clicks }, get inputs() { return inputs }}
+}
+
+test('Escape closes secret details, focuses filter, clears it, then navigates to vaults', () => {
+  const h = escapeHarness('secrets')
+  h.panel.open = true; h.editor.focus()
+  assert.equal(h.escape(), true)
+  assert.equal(h.panel.open, false)
+  assert.equal(h.confirmation.hidden, true)
+  assert.equal(h.focused, h.filter)
+  assert.equal(h.filter.value, 'term')
+  assert.equal(h.inputs, 0)
+  assert.equal(h.escape(true), true)
+  assert.equal(h.filter.value, 'term')
+  assert.equal(h.escape(), true)
+  assert.equal(h.filter.value, '')
+  assert.equal(h.clear.hidden, true)
+  assert.equal(h.inputs, 1)
+  assert.equal(h.clicks, 0)
+  h.escape(true); assert.equal(h.clicks, 0)
+  h.escape(); assert.equal(h.clicks, 1)
+  h.escape(); assert.equal(h.clicks, 1) // Navigation already pending.
+})
+
+test('Escape prioritizes open details even when the filter is focused or empty', () => {
+  for (const kind of ['secret', 'add']) {
+    const h = escapeHarness('secrets', kind, '')
+    h.panel.open = true; h.filter.focus()
+    h.escape()
+    assert.equal(h.panel.open, false)
+    assert.equal(h.focused, h.filter)
+    assert.equal(h.clicks, 0)
+    h.escape(); assert.equal(h.clicks, 1)
+  }
+})
+
+test('Escape clears the vault filter but does not navigate away', () => {
+  const h = escapeHarness('vaults')
+  h.filter.focus()
+  h.escape()
+  assert.equal(h.filter.value, '')
+  assert.equal(h.inputs, 1)
+  assert.equal(h.clear.hidden, true)
+  h.escape(); h.escape(true); h.escape()
+  assert.equal(h.inputs, 1)
+  assert.equal(h.clicks, 0)
+  assert.equal(h.focused, h.filter)
+})
+
+test('Escape retains summary focus for passkey panels or add forms without a filter', () => {
+  for (const kind of ['passkey', 'add']) {
+    const h = escapeHarness('settings', kind)
+    h.panel.open = true; h.editor.focus()
+    h.escape()
+    assert.equal(h.panel.open, false)
+    assert.equal(h.focused, h.summary)
+    assert.equal(h.clicks, 0)
+  }
+})
+
+for (const page of ['vaults', 'secrets']) {
+  test(`${page}: Escape focuses the filter from anywhere before clearing or navigating`, () => {
+    for (const value of ['term', '']) {
+      const h = escapeHarness(page, 'secret', value)
+      for (const target of h.otherTargets) {
+        target.focus()
+        assert.equal(h.escape(true), true)
+        assert.equal(h.focused, target)
+        assert.equal(h.escape(), true)
+        assert.equal(h.focused, h.filter)
+        assert.equal(h.filter.value, value)
+        assert.equal(h.inputs, 0)
+        assert.equal(h.clicks, 0)
+        assert.equal(h.escape(true), true)
+        assert.equal(h.filter.value, value)
+        assert.equal(h.clicks, 0)
+      }
+      if (value) {
+        h.escape()
+        assert.equal(h.filter.value, '')
+        assert.equal(h.inputs, 1)
+        assert.equal(h.clicks, 0)
+      }
+      h.escape()
+      assert.equal(h.clicks, page === 'secrets' ? 1 : 0)
+      assert.equal(h.focused, h.filter)
+    }
+  })
+}
+
+test('Escape closes open details before focusing or clearing the filter, regardless of focus', () => {
+  for (const kind of ['secret', 'add']) {
+    const h = escapeHarness('secrets', kind)
+    for (const target of h.otherTargets) {
+      h.panel.open = true
+      target.focus()
+      assert.equal(h.escape(), true)
+      assert.equal(h.panel.open, false)
+      assert.equal(h.focused, h.filter)
+      assert.equal(h.filter.value, 'term')
+      assert.equal(h.inputs, 0)
+      assert.equal(h.clicks, 0)
+    }
+  }
+})
+
+test('Escape does not capture focus on non-vault pages without a filter', () => {
+  for (const page of ['vaults', 'settings', 'login']) {
+    const h = escapeHarness(page, 'secret', '', false)
+    for (const target of h.otherTargets) {
+      target.focus()
+      assert.equal(h.escape(), false)
+      assert.equal(h.focused, target)
+      assert.equal(h.clicks, 0)
+    }
+  }
+})
+
+test('Escape returns from an empty vault regardless of focus without repeating navigation', () => {
+  const template = readFileSync(join(__dirname, '../templates/views/index.tmpl'), 'utf8')
+  assert.match(template, /{{ else }}\s*<div class="panel empty-state">[\s\S]*?{{ end }}\s*<div id="secrets"/)
+  for (const id of ['list-item', 'settings-link', 'theme-button', 'body']) {
+    const h = escapeHarness('secrets', 'secret', '', false)
+    const target = h.otherTargets.find(target => target.id === id)
+    target.focus()
+    assert.equal(h.escape(true), true)
+    assert.equal(h.clicks, 0)
+    assert.equal(h.escape(), true)
+    assert.equal(h.clicks, 1)
+    assert.equal(h.inputs, 0)
+    assert.equal(h.escape(), false) // Navigation already pending.
+    assert.equal(h.clicks, 1)
+  }
+})
+
+test('Escape closes the add form in an empty vault before navigating away', () => {
+  const h = escapeHarness('secrets', 'add', '', false)
+  h.panel.open = true; h.editor.focus()
+  assert.equal(h.escape(), true)
+  assert.equal(h.panel.open, false)
+  assert.equal(h.focused, h.summary)
+  assert.equal(h.clicks, 0)
+  assert.equal(h.escape(true), true)
+  assert.equal(h.clicks, 0)
+  assert.equal(h.escape(), true)
+  assert.equal(h.clicks, 1)
+})
+
+test('Escape navigates from an empty vault using the actual App and tab-authenticated fetch, without a navigation link', async () => {
+  const h = await harness(true)
+  const login = h.requests.find(r => r.url.pathname === '/login')
+  const token = login.options.headers['X-Tab-Token']
+  assert.ok(token)
+  const link = {href: 'https://secrets.example.invalid/vaults/empty', hasAttribute: () => false}
+  h.emit('click', {closest: selector => selector === 'a[href]' ? link : null}, {button: 0})
+  assert.equal(h.location.pathname, '/vaults/empty')
+  h.pending.shift().resolve({status: 200, ok: true, url: link.href, text: async () => 'empty vault'})
+  await settle()
+  // No filter, no navigation link and no focused list item in this DOM.
+  const before = h.requests.length
+  assert.equal(h.escape(true), true)
+  assert.equal(h.requests.length, before)
+  assert.equal(h.escape(), true)
+  assert.equal(h.location.pathname, '/vaults')
+  assert.equal(h.requests.length, before + 1)
+  const request = h.requests.at(-1)
+  assert.equal(request.url.pathname, '/vaults')
+  assert.equal(request.options.method, 'GET')
+  assert.equal(request.options.headers['X-Tab-Token'], token)
+  assert.equal(request.options.headers['X-Csrf-Token'], 'authenticated')
+  await settle()
+  assert.equal(h.escape(), false)
+  assert.equal(h.requests.length, before + 1)
   assert.deepEqual(h.errors, [])
 })

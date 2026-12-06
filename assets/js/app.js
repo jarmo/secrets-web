@@ -83,9 +83,7 @@ function App(csrfToken) {
       var url = new URL(link.href)
       if (url.origin !== location.origin || !accountPage(url.pathname)) return
       event.preventDefault()
-      if (location.pathname === "/verify-password") history.replaceState(null, "", url.href)
-      else history.pushState(null, "", url.href)
-      showPage(url.href)
+      navigate(url.href)
     })
 
     window.addEventListener("popstate", function() {
@@ -107,6 +105,18 @@ function App(csrfToken) {
       if (!document.hidden) checkAccount()
     })
   }
+
+  // Use the same tab-authenticated navigation for links and keyboard shortcuts.
+  function navigate(path) {
+    if (!tabToken) return
+    var url = new URL(path, location.href)
+    if (url.origin !== location.origin || !accountPage(url.pathname)) return
+    if (location.pathname === "/verify-password") history.replaceState(null, "", url.href)
+    else history.pushState(null, "", url.href)
+    return showPage(url.href)
+  }
+
+  this.navigate = navigate
 
   function searchSecrets(form) {
     var seq = ++searchSequence

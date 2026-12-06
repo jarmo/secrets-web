@@ -1,4 +1,4 @@
-function AutoSuggest() {
+function AutoSuggest(returnToVaults) {
   var search = defer(function(event) {
     var target = event.target
     if (target.id === "filter" && target.isConnected) {
@@ -36,12 +36,24 @@ function AutoSuggest() {
   })
 
   window.addEventListener('keydown', function(event) {
-    if (event.key !== "Escape" || !event.target.matches || !event.target.matches(".filter-input")) return
+    if (event.key !== "Escape") return
+    var filter = document.getElementById("vault-filter") || document.getElementById("filter")
+    // The vault route is authoritative, even when there is no filter or nav link.
+    var canReturn = location.pathname.startsWith("/vaults/") && (!filter || filter.id === "filter")
+    if (!filter && !canReturn) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (event.target.value) {
-      event.target.value = ""
-      event.target.dispatchEvent(new Event("input", {bubbles: true}))
+    if (event.repeat) return
+    if (filter && event.target !== filter) {
+      filter.focus()
+      return
+    }
+    if (filter && filter.value) {
+      filter.value = ""
+      filter.dispatchEvent(new Event("input", {bubbles: true}))
+    } else if (canReturn) {
+      // Navigate with App's in-memory tab token, without relying on a DOM link.
+      returnToVaults()
     }
   }, true)
 
