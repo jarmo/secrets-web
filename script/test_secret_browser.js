@@ -37,6 +37,17 @@ test('hover highlights require a hover-capable primary input', () => {
   assert.doesNotMatch(withoutHover, /:hover\b/)
 })
 
+test('theme toggle has no pointer focus outline or hover background', () => {
+  const css = readFileSync(join(__dirname, '../assets/css/app.css'), 'utf8')
+  assert.match(css, /\.theme-toggle:focus:not\(:focus-visible\)\s*\{\s*outline: none;\s*\}/)
+  const hover = css.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/)
+  assert.ok(hover, 'missing hover capability media query')
+  assert.match(hover[1], /\.theme-toggle:hover\s*\{\s*color: var\(--accent-hover\);\s*\}/)
+  assert.equal([...css.matchAll(/\.theme-toggle:hover\b/g)].length, 1)
+  assert.match(css, /\.theme-toggle\s*\{\s*border-color: transparent; background: transparent;/)
+  assert.match(css, /(?:^|\n):focus-visible\s*\{\s*outline: 3px solid var\(--focus\);/)
+})
+
 test('tap, open-secret and keyboard focus highlights do not depend on hover', () => {
   const css = readFileSync(join(__dirname, '../assets/css/app.css'), 'utf8')
   assert.match(css, /\.vault a:active, \.secret-summary:active\s*\{\s*background: var\(--accent-soft\);/)

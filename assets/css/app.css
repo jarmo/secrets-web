@@ -118,6 +118,7 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
   cursor: pointer;
 }
 .theme-toggle { border-color: transparent; background: transparent; color: var(--text); }
+.theme-toggle:focus:not(:focus-visible) { outline: none; }
 .theme-toggle-icon { font-size: 1.12rem; line-height: 1; }
 :root:not([data-theme]) .theme-reset { display: none; }
 .nav-divider { height: 22px; width: 1px; margin: 0 .4rem; background: var(--border); }
@@ -342,7 +343,8 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
 @media (hover: hover) {
   a:hover { color: var(--accent-hover); }
   .brand:hover { color: var(--accent-text); text-decoration: none; }
-  .nav-link:hover, .nav-button:hover, .theme-toggle:hover, .theme-reset:hover { background: var(--surface-muted); color: var(--text); }
+  .nav-link:hover, .nav-button:hover, .theme-reset:hover { background: var(--surface-muted); color: var(--text); }
+  .theme-toggle:hover { color: var(--accent-hover); }
   .btn:hover { background: var(--surface-muted); color: var(--text); }
   .btn-primary:hover, input[type="submit"].btn-primary:hover { background: #086562; color: #fff; }
   .btn-danger:hover { background: #8f1d2c; border-color: #8f1d2c; color: #fff; }
