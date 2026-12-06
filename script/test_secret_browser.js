@@ -25,6 +25,27 @@ test('add and edit secret value fields both disable wrapping', () => {
   assert.match(rule[1], /(?:^|;)\s*overflow-x:\s*auto\s*;/)
 })
 
+test('hover highlights require a hover-capable primary input', () => {
+  const css = readFileSync(join(__dirname, '../assets/css/app.css'), 'utf8')
+  const hover = css.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/)
+  assert.ok(hover, 'missing hover capability media query')
+  for (const selector of ['.vault a:hover', '.secret-summary:hover', '.secret:not([open]):has(> .secret-summary:hover)']) {
+    assert.ok(hover[1].includes(selector), `missing gated hover rule: ${selector}`)
+  }
+  // The only remaining hover rule is the neutral override of Bootstrap's link styling.
+  const withoutHover = css.replace(hover[0], '').replace(/@media \(hover: none\) \{[\s\S]*?\n\}/, '')
+  assert.doesNotMatch(withoutHover, /:hover\b/)
+})
+
+test('tap, open-secret and keyboard focus highlights do not depend on hover', () => {
+  const css = readFileSync(join(__dirname, '../assets/css/app.css'), 'utf8')
+  assert.match(css, /\.vault a:active, \.secret-summary:active\s*\{\s*background: var\(--accent-soft\);/)
+  assert.match(css, /\.secret\[open\] > \.secret-summary\s*\{\s*background: var\(--accent-soft\);/)
+  assert.match(css, /\.vault a:focus-visible\s*\{[^}]*background: var\(--accent-soft\);/)
+  assert.match(css, /\.secret-summary:focus-visible\s*\{[^}]*background: var\(--accent-soft\);/)
+  assert.match(css, /\.secret:has\(> \.secret-summary:focus-visible\)\s*\{[^}]*outline: 3px solid var\(--focus\);/)
+})
+
 async function harness(withKeyboard = false) {
   const listeners = new Map(), keyHandlers = [], pending = [], errors = [], requests = []
   const target = {isConnected: true, innerHTML: '', querySelectorAll: () => []}
