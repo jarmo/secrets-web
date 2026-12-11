@@ -270,7 +270,7 @@ go.mongodb.org/mongo-driver/v2/x/bsonx/bsoncore
 # golang.org/x/arch v0.33.0
 ## explicit; go 1.26.0
 golang.org/x/arch/x86/x86asm
-# golang.org/x/crypto v0.59.0
+# golang.org/x/crypto v0.60.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/argon2
 golang.org/x/crypto/blake2b
@@ -282,7 +282,7 @@ golang.org/x/crypto/nacl/secretbox
 golang.org/x/crypto/ocsp
 golang.org/x/crypto/salsa20/salsa
 golang.org/x/crypto/sha3
-# golang.org/x/net v0.63.0
+# golang.org/x/net v0.64.0
 ## explicit; go 1.26.0
 golang.org/x/net/bpf
 golang.org/x/net/http/httpguts
