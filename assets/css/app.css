@@ -297,6 +297,7 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
 .vault-heading .new-secret { min-width: 0; margin: 0; justify-self: end; align-self: end; }
 .vault-heading .new-secret[open] { grid-column: 1 / -1; justify-self: stretch; }
 .secret-name { min-width: 0; overflow-wrap: anywhere; }
+.secret-summary::after { flex-shrink: 0; }
 .secret-summary:focus-visible {
   background: var(--accent-soft);
   color: var(--text);
@@ -365,8 +366,8 @@ h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.015em; }
 .passkey-settings .new-secret[open] { width: 100%; }
 .passkey-settings .new-secret .form-actions { justify-content: flex-end; }
 .passkey-summary::after, .secret[open] > .passkey-summary::after { content: none; }
-.passkey-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; min-width: 0; }
-.passkey-date { color: var(--muted); font-size: .85rem; font-weight: 400; white-space: nowrap; }
+.secret-date, .passkey-date { color: var(--muted); font-size: .85rem; font-weight: 400; white-space: nowrap; margin-left: auto; flex-shrink: 0; }
+.passkey-summary .secret-name { flex: 1; }
 .passkey-delete-icon { flex: 0 0 auto; width: 20px; height: 20px; color: var(--danger); }
 .passkey-settings .delete-confirm-body { margin-top: 0; }
 .passkey-settings .delete-buttons { flex-direction: row; }

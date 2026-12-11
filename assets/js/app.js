@@ -6,6 +6,7 @@ function App(csrfToken) {
 
   this.initialize = function() {
     configureLogin()
+    localizeTimestamps(document)
     document.addEventListener("change", function(event) {
       if (event.target.id === "auth-method") updateLoginMethod(event.target.value)
     })
@@ -139,6 +140,7 @@ function App(csrfToken) {
         var focusedSecret = focused && focused.matches("#secrets details.secret:not([open]) > summary") && target.contains(focused) ? focused.parentElement.dataset.secretValue : null
         var focusedVault = focused && focused.matches("#vaults .vault > a") && target.contains(focused) ? focused.href : null
         target.innerHTML = html
+        localizeTimestamps(document)
         if (form.dataset.container === "#vaults") {
           var vaults = target.querySelectorAll(".vault > a")
           if (openSingle && vaults.length === 1) vaults[0].click()
@@ -309,6 +311,7 @@ function App(csrfToken) {
     var page = new DOMParser().parseFromString(html, "text/html")
     if (!page.querySelector("main.app-shell") || !page.title) return location.replace("/")
     document.body.innerHTML = page.body.innerHTML
+    localizeTimestamps(document)
     document.title = page.title
     var currentVault = document.querySelector('meta[name="x-vault-name"]')
     if (currentVault) currentVault.remove()
@@ -365,7 +368,10 @@ function App(csrfToken) {
           var target = container ? document.querySelector(container) : document.body
           var loginMethod = action === "/login" ? document.getElementById("auth-method") : null
           var selectedMethod = action === "/login" ? (loginMethod ? loginMethod.value : "password") : undefined
-          if (target) target.innerHTML = html
+          if (target) {
+            target.innerHTML = html
+            localizeTimestamps(document)
+          }
           configureLogin(selectedMethod)
           focusFirstField()
         }
@@ -384,4 +390,15 @@ function App(csrfToken) {
     var first = Array.from(document.querySelectorAll("input[autofocus]")).find(function(input) { return input.offsetParent })
     if (first) first.focus()
   }
+}
+
+// The server renders UTC as a fallback; use the browser's local timezone
+// for the same fixed-width date and time format as the CLI.
+function localizeTimestamps(root) {
+  root.querySelectorAll("time.secret-date[datetime], time.passkey-date[datetime]").forEach(function(element) {
+    var date = new Date(element.getAttribute("datetime"))
+    if (Number.isNaN(date.getTime())) return
+    function pad(value) { return String(value).padStart(2, "0") }
+    element.textContent = String(date.getFullYear()).padStart(4, "0") + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + " " + pad(date.getHours()) + ":" + pad(date.getMinutes())
+  })
 }

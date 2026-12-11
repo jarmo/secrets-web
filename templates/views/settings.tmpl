@@ -66,10 +66,10 @@
                 {{ range .passkeys }}
                   <details class="secret panel">
                     <summary class="secret-summary passkey-summary">
-                      <span class="passkey-title">
-                        <span class="secret-name">{{ .Name }}</span>
-                        <time class="passkey-date" datetime="{{ .CreatedAt.Format "2006-01-02" }}">{{ .CreatedAt.Format "2006-01-02" }}</time>
-                      </span>
+                      <span class="secret-name">{{ .Name }}</span>
+                      {{ if not .CreatedAt.IsZero }}
+                        <time class="passkey-date" datetime="{{ .CreatedAt.UTC.Format "2006-01-02T15:04:05Z07:00" }}">{{ .CreatedAt.UTC.Format "2006-01-02 15:04" }}</time>
+                      {{ end }}
                       <svg class="passkey-delete-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6l-1 14H6L5 6M9 6V3h6v3m-5 4v6m4-6v6"/></svg>
                       <span class="sr-only">Remove passkey</span>
                     </summary>

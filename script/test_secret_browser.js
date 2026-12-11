@@ -165,6 +165,7 @@ async function loginHarness(preferred = 'passkey') {
     getElementById(id) { return id === 'auth-method' ? fields.method : fields[id] },
     querySelector() { return fields.button },
     querySelectorAll(selector) {
+      if (selector === 'time.secret-date[datetime], time.passkey-date[datetime]') return []
       assert.equal(selector, 'input[autofocus]')
       return [fields.username, fields.password].filter(input => input.autofocus)
     }
@@ -446,11 +447,16 @@ test('search results retain a focused secret by identity or return focus to the 
   }
   const original = item('id'), replacement = item('id'), unrelated = item('other')
   h.target.contains = node => node === original.summary || node === replacement.summary
+  const timestamp = {textContent: 'UTC fallback', getAttribute: () => '2026-12-09T10:03:45Z'}
+  h.document.querySelectorAll = selector => selector === 'time.secret-date[datetime], time.passkey-date[datetime]' ? [timestamp] : []
   h.target.querySelectorAll = () => [unrelated.panel, replacement.panel]
   h.emit('submit', form)
   original.summary.focus()
   h.pending.shift().resolve({status: 200, ok: true, text: async () => 'results'}); await settle()
   assert.equal(h.document.activeElement, replacement.summary)
+  const local = new Date('2026-12-09T10:03:45Z')
+  const pad = number => String(number).padStart(2, '0')
+  assert.equal(timestamp.textContent, `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())} ${pad(local.getHours())}:${pad(local.getMinutes())}`)
   h.target.querySelectorAll = () => [unrelated.panel]
   h.emit('submit', form)
   h.pending.shift().resolve({status: 200, ok: true, text: async () => 'changed results'}); await settle()
@@ -1047,4 +1053,22 @@ test('secret mutations send authenticated form bodies and render the returned va
     assert.equal(h.location.pathname, '/vaults/production')
     assert.deepEqual(h.errors, [])
   }
+})
+
+
+test('secret and passkey timestamps use the browser local time and fixed format', () => {
+  const context = vm.createContext({})
+  vm.runInContext(source, context)
+  const values = ['2026-12-09T10:03:45Z', '2026-12-31T23:59:59Z', 'invalid']
+  const elements = values.map(value => ({textContent: 'fallback', getAttribute: () => value}))
+  context.localizeTimestamps({querySelectorAll(selector) {
+    assert.equal(selector, 'time.secret-date[datetime], time.passkey-date[datetime]')
+    return elements
+  }})
+  for (let i = 0; i < 2; i++) {
+    const date = new Date(values[i])
+    const pad = number => String(number).padStart(2, '0')
+    assert.equal(elements[i].textContent, `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`)
+  }
+  assert.equal(elements[2].textContent, 'fallback')
 })

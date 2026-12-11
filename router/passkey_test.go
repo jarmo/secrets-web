@@ -354,7 +354,7 @@ func TestPasskeySettingsNewestFirst(t *testing.T) {
       if err != nil {
         return err
       }
-      passkey.CreatedAt = time.Date(2026, time.January, []int{1, 3, 2}[i], 0, 0, 0, 0, time.UTC)
+      passkey.CreatedAt = time.Date(2026, time.January, []int{1, 3, 2}[i], 14, 5, 6, 0, time.UTC)
       records.Keys = append(records.Keys, passkey)
     }
     return nil
@@ -369,9 +369,13 @@ func TestPasskeySettingsNewestFirst(t *testing.T) {
   previous := -1
   for _, entry := range []struct{ name, date string }{{"New phone", "2026-01-03"}, {"Middle key", "2026-01-02"}, {"Old laptop", "2026-01-01"}} {
     name := strings.Index(body, `<span class="secret-name">`+entry.name+`</span>`)
-    date := strings.Index(body, `datetime="`+entry.date+`">`+entry.date+`</time>`)
+    date := strings.Index(body, `datetime="`+entry.date+`T14:05:06Z">`+entry.date+` 14:05</time>`)
     if name <= previous || date <= name || !strings.Contains(body[name:date], `<time class="passkey-date"`) {
       t.Fatalf("Incorrect passkey order or summary date for %s", entry.name)
+    }
+    summaryEnd := strings.Index(body[date:], "</summary>")
+    if summaryEnd < 0 || !strings.Contains(body[date:date+summaryEnd], `class="passkey-delete-icon"`) {
+      t.Fatal("Passkey timestamp must precede its delete icon")
     }
     previous = date
   }
