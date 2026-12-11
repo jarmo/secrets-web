@@ -166,8 +166,8 @@ github.com/gorilla/securecookie
 # github.com/gorilla/sessions v1.4.0
 ## explicit; go 1.23
 github.com/gorilla/sessions
-# github.com/jarmo/secrets v0.0.0-20261206101450-78451a4ed5cb
-## explicit; go 1.27
+# github.com/jarmo/secrets v0.0.0-20261211125344-6a2eba826e4f
+## explicit; go 1.27.5
 github.com/jarmo/secrets/crypto
 github.com/jarmo/secrets/filter
 github.com/jarmo/secrets/internal/securefile
@@ -296,7 +296,7 @@ golang.org/x/net/internal/iana
 golang.org/x/net/internal/socket
 golang.org/x/net/ipv4
 golang.org/x/net/ipv6
-# golang.org/x/sys v0.50.0
+# golang.org/x/sys v0.51.0
 ## explicit; go 1.26.0
 golang.org/x/sys/cpu
 golang.org/x/sys/unix
