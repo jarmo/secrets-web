@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/docopt/docopt-go v0.0.0-20180111231733-ee0de3bc6815
 	github.com/gin-contrib/secure v1.1.7
-	github.com/gin-contrib/sessions v1.1.4
+	github.com/gin-contrib/sessions v1.1.5
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0

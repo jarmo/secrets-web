@@ -70,7 +70,7 @@ github.com/gabriel-vasile/mimetype/internal/scan
 # github.com/gin-contrib/secure v1.1.7
 ## explicit; go 1.26.10
 github.com/gin-contrib/secure
-# github.com/gin-contrib/sessions v1.1.4
+# github.com/gin-contrib/sessions v1.1.5
 ## explicit; go 1.26.10
 github.com/gin-contrib/sessions
 github.com/gin-contrib/sessions/cookie

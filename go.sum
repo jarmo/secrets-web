@@ -17,8 +17,8 @@ github.com/gabriel-vasile/mimetype v1.4.16 h1:5izNFuvA37st1dDRAcA7TtmngBmRgiIPDm
 github.com/gabriel-vasile/mimetype v1.4.16/go.mod h1:3oFFwxX8kTklZwzIl2aQEDZT0lKY8xH92ST88bAwba4=
 github.com/gin-contrib/secure v1.1.7 h1:YTnyFA48PwCb+tLsRoa6CBZqQ41D68ZX/82RC71g9wo=
 github.com/gin-contrib/secure v1.1.7/go.mod h1:sN4+vrwM4DmZ+62mMQvXpt9/YV5ZHeNBtkDLZM2JrpM=
-github.com/gin-contrib/sessions v1.1.4 h1:Sa7J/IezGn+u5BuKfvCwDPhk9wbYjaoqj1h4txFOV5c=
-github.com/gin-contrib/sessions v1.1.4/go.mod h1:ookhiYRLoBKVyGLB//uxOUUEm/5BW8K9c+9XElJ+Ffg=
+github.com/gin-contrib/sessions v1.1.5 h1:fpZcEZMe2qQQGmWpueLte5Qj6hHzmr8fJPMK+DJybUY=
+github.com/gin-contrib/sessions v1.1.5/go.mod h1:139fmBLym7892vYVJZduvOX4BmHEso6Miw8zGlJkebI=
 github.com/gin-contrib/sse v1.2.1 h1:VAN6YEQlc6DbKmGYzSHZ72JWk5fp4gZaDwie4+bXx7s=
 github.com/gin-contrib/sse v1.2.1/go.mod h1:9ivB3pROCxcwnwHvAoYaHLwNQMGmzCjgriA04TuNIAc=
 github.com/gin-gonic/gin v1.12.0 h1:b3YAbrZtnf8N//yjKeU2+MQsh2mY5htkZidOM7O0wG8=
